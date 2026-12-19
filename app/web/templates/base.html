@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}最新论文{% endblock %} · {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <span class="brand-text">
+          <strong>UTD24 Radar</strong>
+          <small>新上线论文追踪</small>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="主导航">
+        <a href="/" class="nav-link{% if active_nav == 'papers' %} active{% endif %}">最新论文</a>
+        <a href="/status" class="nav-link{% if active_nav == 'status' %} active{% endif %}">运行状态</a>
+        <span class="nav-soon" title="M2 起逐步加入主题筛选、AI 速读；后续加入检索、排名与统计">主题 · AI · 检索统计 <em>规划中</em></span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page-shell">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>{{ app_name }} <span class="version">v{{ app_version }}</span></span>
+      <span>公开学术元数据来自 Crossref、OpenAlex 与出版社 RSS · 仅用于个人科研追踪 · <a href="/status">数据源与运行状态</a></span>
+    </div>
+  </footer>
+</body>
+</html>

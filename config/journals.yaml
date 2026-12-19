@@ -1,0 +1,222 @@
+version: "2026-12-19"
+source: "https://jsom.utdallas.edu/the-utd-top-100-business-school-research-rankings/?page=list-of-journals"
+checked_at: "2026-12-19"
+journals:
+  - code: tar
+    name: "The Accounting Review"
+    short_name: "TAR"
+    field: "Accounting"
+    publisher: "American Accounting Association"
+    issn_print: "0001-4826"
+    issn_electronic: "1558-7967"
+    crossref_issn: "0001-4826"
+    discovery_source: crossref
+  - code: jae
+    name: "Journal of Accounting and Economics"
+    short_name: "JAE"
+    field: "Accounting"
+    publisher: "Elsevier"
+    issn_print: "0165-4101"
+    issn_electronic: null
+    crossref_issn: "0165-4101"
+    discovery_source: crossref_created
+    rss_url: "https://rss.sciencedirect.com/publication/science/01654101"
+  - code: jar
+    name: "Journal of Accounting Research"
+    short_name: "JAR"
+    field: "Accounting"
+    publisher: "Wiley"
+    issn_print: "0021-8456"
+    issn_electronic: "1475-679X"
+    crossref_issn: "0021-8456"
+    discovery_source: crossref
+  - code: jf
+    name: "The Journal of Finance"
+    short_name: "JF"
+    field: "Finance"
+    publisher: "Wiley / American Finance Association"
+    issn_print: "0022-1082"
+    issn_electronic: "1540-6261"
+    crossref_issn: "0022-1082"
+    discovery_source: crossref
+  - code: jfe
+    name: "Journal of Financial Economics"
+    short_name: "JFE"
+    field: "Finance"
+    publisher: "Elsevier"
+    issn_print: "0304-405X"
+    issn_electronic: null
+    crossref_issn: "0304-405X"
+    discovery_source: crossref_created
+    rss_url: "https://rss.sciencedirect.com/publication/science/0304405X"
+  - code: rfs
+    name: "The Review of Financial Studies"
+    short_name: "RFS"
+    field: "Finance"
+    publisher: "Oxford University Press"
+    issn_print: "0893-9454"
+    issn_electronic: "1465-7368"
+    crossref_issn: "0893-9454"
+    discovery_source: crossref
+  - code: isr
+    name: "Information Systems Research"
+    short_name: "ISR"
+    field: "Information Systems"
+    publisher: "INFORMS"
+    issn_print: "1047-7047"
+    issn_electronic: "1526-5536"
+    crossref_issn: "1047-7047"
+    discovery_source: crossref
+  - code: ijoc
+    name: "INFORMS Journal on Computing"
+    short_name: "IJOC"
+    field: "Information Systems / Computing"
+    publisher: "INFORMS"
+    issn_print: "1091-9856"
+    issn_electronic: "1526-5528"
+    crossref_issn: "1091-9856"
+    discovery_source: crossref
+  - code: misq
+    name: "MIS Quarterly"
+    short_name: "MISQ"
+    field: "Information Systems"
+    publisher: "MIS Quarterly / University of Minnesota"
+    issn_print: "0276-7783"
+    issn_electronic: "2162-9730"
+    crossref_issn: "0276-7783"
+    discovery_source: crossref
+  - code: jcr
+    name: "Journal of Consumer Research"
+    short_name: "JCR"
+    field: "Marketing"
+    publisher: "Oxford University Press"
+    issn_print: "0093-5301"
+    issn_electronic: "1537-5277"
+    crossref_issn: "0093-5301"
+    discovery_source: crossref
+  - code: jm
+    name: "Journal of Marketing"
+    short_name: "JM"
+    field: "Marketing"
+    publisher: "SAGE / American Marketing Association"
+    issn_print: "0022-2429"
+    issn_electronic: "1547-7185"
+    crossref_issn: "0022-2429"
+    discovery_source: crossref
+  - code: jmr
+    name: "Journal of Marketing Research"
+    short_name: "JMR"
+    field: "Marketing"
+    publisher: "SAGE / American Marketing Association"
+    issn_print: "0022-2437"
+    issn_electronic: "1547-7193"
+    crossref_issn: "0022-2437"
+    discovery_source: crossref
+  - code: mksc
+    name: "Marketing Science"
+    short_name: "MKS"
+    field: "Marketing"
+    publisher: "INFORMS"
+    issn_print: "0732-2399"
+    issn_electronic: "1526-548X"
+    crossref_issn: "0732-2399"
+    discovery_source: crossref
+  - code: mnsc
+    name: "Management Science"
+    short_name: "MS"
+    field: "Management / Operations"
+    publisher: "INFORMS"
+    issn_print: "0025-1909"
+    issn_electronic: "1526-5501"
+    crossref_issn: "0025-1909"
+    discovery_source: crossref
+  - code: opre
+    name: "Operations Research"
+    short_name: "OR"
+    field: "Operations"
+    publisher: "INFORMS"
+    issn_print: "0030-364X"
+    issn_electronic: "1526-5463"
+    crossref_issn: "0030-364X"
+    discovery_source: crossref
+  - code: jom
+    name: "Journal of Operations Management"
+    short_name: "JOM"
+    field: "Operations"
+    publisher: "Wiley / ASCM"
+    issn_print: "0272-6963"
+    issn_electronic: "1873-1317"
+    crossref_issn: "0272-6963"
+    discovery_source: crossref
+  - code: msom
+    name: "Manufacturing & Service Operations Management"
+    short_name: "MSOM"
+    field: "Operations"
+    publisher: "INFORMS"
+    issn_print: "1523-4614"
+    issn_electronic: "1526-5498"
+    crossref_issn: "1523-4614"
+    discovery_source: crossref
+  - code: pom
+    name: "Production and Operations Management"
+    short_name: "POM"
+    field: "Operations"
+    publisher: "SAGE"
+    issn_print: "1059-1478"
+    issn_electronic: "1937-5956"
+    crossref_issn: "1059-1478"
+    discovery_source: crossref
+  - code: amj
+    name: "Academy of Management Journal"
+    short_name: "AMJ"
+    field: "Management"
+    publisher: "Academy of Management"
+    issn_print: "0001-4273"
+    issn_electronic: "1948-0989"
+    crossref_issn: "0001-4273"
+    discovery_source: crossref
+  - code: amr
+    name: "Academy of Management Review"
+    short_name: "AMR"
+    field: "Management"
+    publisher: "Academy of Management"
+    issn_print: "0363-7425"
+    issn_electronic: "1930-3807"
+    crossref_issn: "0363-7425"
+    discovery_source: crossref
+  - code: asq
+    name: "Administrative Science Quarterly"
+    short_name: "ASQ"
+    field: "Management"
+    publisher: "SAGE"
+    issn_print: "0001-8392"
+    issn_electronic: "1930-3815"
+    crossref_issn: "0001-8392"
+    discovery_source: crossref
+  - code: orsc
+    name: "Organization Science"
+    short_name: "OSC"
+    field: "Management"
+    publisher: "INFORMS"
+    issn_print: "1047-7039"
+    issn_electronic: "1526-5455"
+    crossref_issn: "1047-7039"
+    discovery_source: crossref
+  - code: jibs
+    name: "Journal of International Business Studies"
+    short_name: "JIBS"
+    field: "International Business"
+    publisher: "Springer"
+    issn_print: "0047-2506"
+    issn_electronic: "1478-6990"
+    crossref_issn: "0047-2506"
+    discovery_source: crossref
+  - code: smj
+    name: "Strategic Management Journal"
+    short_name: "SMJ"
+    field: "Management"
+    publisher: "Wiley"
+    issn_print: "0143-2095"
+    issn_electronic: "1097-0266"
+    crossref_issn: "0143-2095"
+    discovery_source: crossref

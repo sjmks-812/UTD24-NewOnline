@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}最新论文{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">LITERATURE RADAR <span class="eyebrow-dot">·</span> M1 DATA FOUNDATION</p>
+    <h1>UTD24 新上线论文</h1>
+    <p class="hero-lede">每天从 24 本商学顶刊的公开元数据中，接住刚刚 online 的论文。</p>
+  </div>
+  <div class="hero-aside">
+    <div class="hero-aside-label">数据最近成功同步</div>
+    <div class="hero-aside-value">{{ latest_success_label }}</div>
+    <div class="hero-aside-foot">当前展示 {{ total }} 篇 · {{ today.isoformat() }}</div>
+  </div>
+</section>
+
+{% if active_job %}
+<div class="notice notice-progress" role="status">
+  <span class="notice-pulse" aria-hidden="true"></span>
+  <div class="notice-body">
+    <strong>{{ active_job.type_label }} · {{ active_job.status_label }}</strong>
+    {% if active_job.progress.total %}
+      <span>正在处理 {{ active_job.progress.index or 0 }}/{{ active_job.progress.total }}{% if active_job.progress.current_journal_name %} · {{ active_job.progress.current_journal_name }}{% endif %}</span>
+      <div class="progress-track"><span style="width: {{ ((active_job.progress.index or 0) / active_job.progress.total * 100) | round(1) }}%"></span></div>
+    {% else %}
+      <span>任务 #{{ active_job.id }} 已进入队列，后台将自动执行。</span>
+    {% endif %}
+  </div>
+  <a class="notice-link" href="/status">查看进度 →</a>
+</div>
+{% endif %}
+
+{% if stats.journals_with_errors %}
+<div class="notice notice-warn" role="status">
+  <strong>{{ stats.journals_with_errors }} 本期刊最近同步出现异常</strong>
+  <span>其他期刊的数据仍可正常浏览。</span>
+  <a class="notice-link" href="/status">查看详情 →</a>
+</div>
+{% endif %}
+
+<section class="stat-grid" aria-label="关键数据">
+  <div class="stat-card stat-card-accent">
+    <div class="stat-label">收录研究论文</div>
+    <div class="stat-value">{{ stats.total_research }}</div>
+    <div class="stat-foot">回溯最近 {{ settings.backfill_days }} 天，自动去重</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">今日新上线</div>
+    <div class="stat-value">{{ stats.today_new }}</div>
+    <div class="stat-foot">按 online-first 日期统计</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">近 7 天新上线</div>
+    <div class="stat-value">{{ stats.last_seven_days }}</div>
+    <div class="stat-foot">滚动 7 天窗口</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">追踪期刊</div>
+    <div class="stat-value">{{ stats.tracked_journals }}<small>/24</small></div>
+    <div class="stat-foot">待补摘要 {{ stats.pending_abstract }} 篇</div>
+  </div>
+</section>
+
+<section class="filter-panel" aria-label="筛选条件">
+  <form method="get" action="/" class="filter-form">
+    <label class="field">
+      <span>期刊</span>
+      <select name="journal">
+        <option value="">全部期刊（24 本）</option>
+        {% for j in journals %}
+          <option value="{{ j.code }}" {% if selected_journal == j.code %}selected{% endif %}>{{ j.short_name }} · {{ j.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">
+      <span>上线时间</span>
+      <select name="days">
+        <option value="7" {% if days_param == '7' %}selected{% endif %}>近 7 天</option>
+        <option value="30" {% if days_param == '30' %}selected{% endif %}>近 30 天</option>
+        <option value="90" {% if days_param == '90' %}selected{% endif %}>近 90 天</option>
+        <option value="all" {% if days_param == 'all' %}selected{% endif %}>全部已回溯</option>
+      </select>
+    </label>
+    <label class="checkbox-field">
+      <input type="checkbox" name="include_non_research" value="true" {% if include_non_research %}checked{% endif %}>
+      <span>同时显示非研究条目（社论、勘误等）</span>
+    </label>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">应用筛选</button>
+      {% if selected_journal or include_non_research or days_param != '30' %}
+        <a class="btn btn-ghost" href="/">清除</a>
+      {% endif %}
+    </div>
+  </form>
+  <div class="result-line">
+    <span>找到 <strong>{{ total }}</strong> 篇论文{% if selected_journal %} · 期刊：{{ selected_journal }}{% endif %}</span>
+    <span>第 {{ page }} / {{ total_pages }} 页</span>
+  </div>
+</section>
+
+<section class="paper-list" aria-label="论文列表">
+  {% for paper in papers %}
+  <article class="paper-card">
+    <div class="paper-topline">
+      <span class="journal-badge tone-{{ paper.journal.field | field_tone }}">{{ paper.journal.short_name }}</span>
+      <span class="journal-name">{{ paper.journal.name }}</span>
+      <span class="meta-sep">·</span>
+      <span class="online-date">{{ paper.online_date | fmt_date }}{% if paper.online_date_precision == 'approx' %}<span class="tag tag-approx" title="该日期为近似上线日期，依据 Crossref 登记日期，可能与正式 online 日期略有差异">约</span>{% endif %}</span>
+      {% if not paper.is_research %}<span class="tag tag-muted">非研究条目</span>{% endif %}
+      {% if not paper.has_abstract %}<span class="tag tag-warn">摘要待补全</span>{% endif %}
+    </div>
+    <h2 class="paper-title"><a href="/papers/{{ paper.id }}">{{ paper.title }}</a></h2>
+    <p class="byline">
+      {% if paper.authors %}
+        {% for author in paper.authors[:5] %}{{ author.display_name }}{% if not loop.last %}, {% endif %}{% endfor %}{% if paper.authors|length > 5 %} <span class="et-al">et al.</span>{% endif %}
+      {% else %}
+        <span class="muted">作者信息暂缺</span>
+      {% endif %}
+    </p>
+    <p class="abstract-snippet">
+      {% if paper.abstract %}
+        {{ paper.abstract[:430] }}{% if paper.abstract|length > 430 %}…{% endif %}
+      {% else %}
+        <span class="abstract-missing">摘要尚未获取成功。系统会通过 OpenAlex 继续补全；也可点击下方链接查看出版社原文。</span>
+      {% endif %}
+    </p>
+    <div class="paper-footer">
+      <a class="read-link" href="/papers/{{ paper.id }}">查看详情 <span aria-hidden="true">→</span></a>
+      {% if paper.url %}<a class="external-link" href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">DOI / 原文 <span aria-hidden="true">↗</span></a>{% endif %}
+      {% if paper.online_date_source == 'crossref:created' %}
+        <span class="source-note" title="Elsevier 的 Crossref 记录不提供 published-online，当前用登记日期近似，正式上线日期可能更早 1–3 天">日期为近似值</span>
+      {% elif paper.online_date_source == 'sciencedirect:rss' %}
+        <span class="source-note">日期来自 ScienceDirect RSS</span>
+      {% endif %}
+    </div>
+  </article>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-mark" aria-hidden="true">◇</div>
+    {% if active_job %}
+      <h3>首批数据正在路上</h3>
+      <p>正在回溯最近 {{ settings.backfill_days }} 天的 UTD24 论文。任务在后台运行，可以稍后刷新本页或前往<a href="/status">运行状态</a>查看进度。</p>
+    {% elif stats.total_research == 0 %}
+      <h3>还没有收录任何论文</h3>
+      <p>请前往<a href="/status">运行状态</a>手动开始一次回溯，或检查抓取任务是否成功。</p>
+    {% else %}
+      <h3>这个筛选条件下暂无论文</h3>
+      <p>试试放宽上线时间范围、切换期刊，或<a href="/">清除筛选条件</a>。</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+{% if total_pages > 1 %}
+<nav class="pagination" aria-label="分页">
+  {% if page > 1 %}
+    <a class="page-link" href="{{ request.url.include_query_params(page=page-1) }}">← 上一页</a>
+  {% else %}
+    <span class="page-link disabled">← 上一页</span>
+  {% endif %}
+  <span class="page-current">第 {{ page }} / {{ total_pages }} 页</span>
+  {% if page < total_pages %}
+    <a class="page-link" href="{{ request.url.include_query_params(page=page+1) }}">下一页 →</a>
+  {% else %}
+    <span class="page-link disabled">下一页 →</span>
+  {% endif %}
+</nav>
+{% endif %}
+{% endblock %}

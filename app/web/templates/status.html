@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}运行状态{% endblock %}
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <p class="eyebrow">SYSTEM STATUS <span class="eyebrow-dot">·</span> DATA PIPELINE</p>
+    <h1>运行状态</h1>
+    <p class="hero-lede">采集是否正常、每本刊最近一次同步情况，以及后台任务进度。</p>
+  </div>
+  <div class="hero-aside">
+    <div class="hero-aside-label">最近成功同步</div>
+    <div class="hero-aside-value">{{ latest_success_label }}</div>
+    <div class="hero-aside-foot">数据存储于本机 E 盘项目目录</div>
+  </div>
+</section>
+
+{% if queued_notice %}
+<div class="notice notice-ok" role="status">
+  <strong>任务 #{{ queued_notice }} 已进入队列</strong>
+  <span>后台 worker 会自动开始执行；下方任务列表实时反映状态（刷新页面查看最新进度）。</span>
+</div>
+{% endif %}
+
+{% if stats.journals_with_errors %}
+<div class="notice notice-warn" role="status">
+  <strong>{{ stats.journals_with_errors }} 本期刊最近同步出现异常</strong>
+  <span>请查看下方期刊表中的错误信息；可尝试“立即抓取”重试。</span>
+</div>
+{% endif %}
+
+<section class="stat-grid stat-grid-compact">
+  <div class="stat-card">
+    <div class="stat-label">已收录论文</div>
+    <div class="stat-value">{{ stats.total_research }}</div>
+    <div class="stat-foot">仅研究型条目</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">追踪期刊</div>
+    <div class="stat-value">{{ stats.tracked_journals }}<small>/24</small></div>
+    <div class="stat-foot">异常 {{ stats.journals_with_errors }} 本</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">待补摘要</div>
+    <div class="stat-value">{{ stats.pending_abstract }}</div>
+    <div class="stat-foot">OpenAlex 自动补全</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">最新论文上线日</div>
+    <div class="stat-value stat-value-date">{{ stats.latest_online_date | fmt_date }}</div>
+    <div class="stat-foot">按 online-first 日期</div>
+  </div>
+</section>
+
+<section class="action-panel">
+  <div class="action-copy">
+    <h2>手动操作</h2>
+    <p>定时任务每天 {{ "%02d:%02d"|format(settings.daily_ingest_hour, settings.daily_ingest_minute) }}（{{ settings.timezone }}）自动入队一次每日增量；程序未运行时错过的任务会在下次启动时补做。</p>
+  </div>
+  <div class="action-buttons">
+    <form method="post" action="/actions/ingest">
+      <button type="submit" class="btn btn-primary">立即抓取增量</button>
+    </form>
+    <form method="post" action="/actions/backfill" class="inline-form">
+      <input type="hidden" name="days" value="{{ backfill_days }}">
+      <button type="submit" class="btn btn-secondary">回溯最近 {{ backfill_days }} 天</button>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-heading">
+    <div>
+      <div class="section-kicker">JOURNALS</div>
+      <h2>期刊同步状态</h2>
+    </div>
+    <span class="panel-hint">共 {{ journals|length }} 本 · 24 本现行 UTD24</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>期刊</th>
+          <th>领域 / 出版社</th>
+          <th>状态</th>
+          <th>最近成功</th>
+          <th class="num">上次新增</th>
+          <th class="num">上次抓取</th>
+          <th class="num">补摘要</th>
+          <th>最近错误</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for j in journals %}
+        <tr>
+          <td>
+            <div class="table-journal"><span class="journal-badge tone-{{ j.field | field_tone }}">{{ j.short_name }}</span><a href="/?journal={{ j.code }}&days=all" class="table-journal-link">{{ j.name }}</a></div>
+          </td>
+          <td class="table-sub">{{ j.field }}<br>{{ j.publisher }}</td>
+          <td><span class="status-badge status-{{ j.state_key }}">{{ j.state_label }}</span></td>
+          <td class="nowrap">{{ j.last_success }}</td>
+          <td class="num">{{ j.last_new_count }}</td>
+          <td class="num">{{ j.last_fetched_count }}</td>
+          <td class="num">{{ j.last_enriched_count }}</td>
+          <td class="table-error">{% if j.last_error %}<span title="{{ j.last_error }}">{{ j.last_error[:90] }}{% if j.last_error|length > 90 %}…{% endif %}</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-heading">
+    <div>
+      <div class="section-kicker">BACKGROUND JOBS</div>
+      <h2>最近任务</h2>
+    </div>
+    <span class="panel-hint">持久化任务队列 · 失败自动退避重试（最多 3 次）</span>
+  </div>
+  {% if jobs %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>任务</th>
+          <th>状态</th>
+          <th>进度</th>
+          <th>尝试</th>
+          <th>创建时间</th>
+          <th>结束时间</th>
+          <th>错误</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for job in jobs %}
+        <tr>
+          <td class="num">{{ job.id }}</td>
+          <td>{{ job.type_label }}</td>
+          <td><span class="jobstatus jobstatus-{{ job.status }}">{{ job.status_label }}</span></td>
+          <td>{% if job.status == 'running' and job.progress.total %}<div class="mini-progress"><span style="width: {{ ((job.progress.index or 0) / job.progress.total * 100) | round(1) }}%"></span></div>{% endif %}<span class="job-progress-text">{{ job.progress_text }}</span></td>
+          <td class="num">{{ job.attempts }}/{{ job.max_attempts }}</td>
+          <td class="nowrap">{{ job.created_at }}</td>
+          <td class="nowrap">{{ job.finished_at }}</td>
+          <td class="table-error">{% if job.last_error %}<span title="{{ job.last_error }}">{{ job.last_error[:90] }}{% if job.last_error|length > 90 %}…{% endif %}</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-simple">还没有任何后台任务。首次启动时应自动创建回溯任务。</div>
+  {% endif %}
+</section>
+
+<section class="source-notes">
+  <h2>数据源说明</h2>
+  <div class="source-grid">
+    <div><strong>Crossref</strong><p>22 本刊按 published-online 抓取；JFE、JAE 不提供 online 日期，使用 created 日期近似并结合 ScienceDirect RSS。</p></div>
+    <div><strong>OpenAlex</strong><p>对缺失摘要的 DOI 批量补全摘要，仍缺失时在页面显式标记“摘要待补全”。</p></div>
+    <div><strong>ScienceDirect RSS</strong><p>读取“Available online”日期，用于校正 Elsevier 两刊的近似上线日期。</p></div>
+    <div><strong>免责声明</strong><p>公开元数据存在滞后和缺项；本工具仅用于个人科研信息追踪，不绕过付费墙、不存储或分发全文。</p></div>
+  </div>
+</section>
+{% endblock %}

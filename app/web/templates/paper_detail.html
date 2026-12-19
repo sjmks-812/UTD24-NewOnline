@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ paper.title }}{% endblock %}
+{% block content %}
+<div class="detail-wrap">
+  <a class="back-link" href="javascript:history.back()">← 返回论文列表</a>
+  <article class="detail-card">
+    <div class="detail-head">
+      <div class="paper-topline">
+        <span class="journal-badge tone-{{ paper.journal.field | field_tone }}">{{ paper.journal.short_name }}</span>
+        <span class="journal-name">{{ paper.journal.name }}</span>
+        <span class="meta-sep">·</span>
+        <span>{{ paper.journal.field }}</span>
+      </div>
+      <h1 class="detail-title">{{ paper.title }}</h1>
+      <p class="detail-authors">
+        {% for author in paper.authors %}
+          <span class="author-chip">{{ author.display_name }}{% if author.affiliation_text %}<small>{{ author.affiliation_text }}</small>{% endif %}</span>
+        {% else %}
+          <span class="muted">作者信息暂缺</span>
+        {% endfor %}
+      </p>
+      <div class="detail-actions">
+        {% if paper.url %}<a class="btn btn-primary" href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">打开 DOI / 原文 ↗</a>{% endif %}
+        {% if paper.doi %}<span class="doi-text">DOI: {{ paper.doi }}</span>{% endif %}
+      </div>
+    </div>
+
+    <dl class="meta-grid">
+      <div>
+        <dt>上线日期</dt>
+        <dd>{{ paper.online_date | fmt_date }}{% if paper.online_date_precision == 'approx' %} <span class="tag tag-approx">约</span>{% endif %}</dd>
+      </div>
+      <div>
+        <dt>日期依据</dt>
+        <dd>
+          {% if paper.online_date_source == 'crossref:published-online' %}Crossref published-online
+          {% elif paper.online_date_source == 'sciencedirect:rss' %}ScienceDirect RSS（Available online）
+          {% elif paper.online_date_source == 'crossref:created' %}Crossref 登记日期（近似）
+          {% else %}{{ paper.online_date_source or '—' }}{% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>卷 / 期 / 页</dt>
+        <dd>{{ paper.volume or '—' }}{% if paper.issue %} / {{ paper.issue }}{% endif %}{% if paper.pages %} / {{ paper.pages }}{% endif %}</dd>
+      </div>
+      <div>
+        <dt>首次被系统收录</dt>
+        <dd>{{ paper.first_seen_at | fmt_local(tz) }}</dd>
+      </div>
+      <div>
+        <dt>文献类型</dt>
+        <dd>{{ paper.item_type_raw or '—' }}{% if not paper.is_research %} <span class="tag tag-muted">非研究条目</span>{% endif %}</dd>
+      </div>
+      <div>
+        <dt>数据来源</dt>
+        <dd>{% for s in paper.sources %}{{ s.source_name }}{% if not loop.last %}、{% endif %}{% endfor %}</dd>
+      </div>
+    </dl>
+
+    <section class="abstract-block">
+      <div class="section-kicker">ABSTRACT</div>
+      <h2>摘要</h2>
+      {% if paper.abstract %}
+        <p class="full-abstract">{{ paper.abstract }}</p>
+        {% if paper.abstract_source %}<p class="abstract-source">摘要来源：{{ paper.abstract_source }}</p>{% endif %}
+      {% else %}
+        <div class="abstract-missing-box">
+          <strong>暂未获取到摘要</strong>
+          <p>可能是出版社未在公开元数据中提供摘要。系统尝试过 OpenAlex 补全但暂未找到；可以点击上方“打开 DOI / 原文”查看出版社页面。</p>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="coming-next">
+      <div>
+        <div class="section-kicker">COMING NEXT · M2</div>
+        <h2>AI 速读与主题相关度</h2>
+        <p>下一步将在这里显示：中文 TL;DR、研究主题/方法标签、针对你候选主题的相关度分数与命中理由，并可按需生成结构化的建模速读。</p>
+      </div>
+      <span class="coming-badge">规划中</span>
+    </section>
+  </article>
+</div>
+{% endblock %}

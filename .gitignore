@@ -1,0 +1,39 @@
+# 本地协作日志（不纳入版本库）
+.worklog/
+
+# 本机环境排查与安装交接记录（含个人路径，不纳入公开仓库）
+docs/GIT_HANDOVER.md
+
+# 密钥与本地环境
+.env
+.env.*
+!.env.example
+
+# 本地数据与数据库
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Python
+.venv/
+venv/
+.cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 构建产物
+dist/
+build/
+*.egg-info/
+
+# 操作系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
