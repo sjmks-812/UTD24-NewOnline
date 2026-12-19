@@ -65,6 +65,18 @@ class Paper(Base):
     sources: Mapped[list[PaperSource]] = relationship(
         back_populates="paper", cascade="all, delete-orphan"
     )
+    quick_read: Mapped[PaperQuickRead | None] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        back_populates="paper", uselist=False, cascade="all, delete-orphan"
+    )
+    deep_reads: Mapped[list[PaperDeepRead]] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        back_populates="paper", cascade="all, delete-orphan"
+    )
+    relevance_rows: Mapped[list[TopicRelevance]] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        back_populates="paper", cascade="all, delete-orphan"
+    )
+    user_state: Mapped[PaperUserState | None] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        back_populates="paper", uselist=False, cascade="all, delete-orphan"
+    )
 
 
 class PaperAuthor(Base):

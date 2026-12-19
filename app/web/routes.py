@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
 
 from app.catalog.repository import list_journals
 from app.core.timeutil import local_today, to_local
@@ -19,6 +20,7 @@ from app.papers.repository import (
     list_recent_jobs,
 )
 from app.runtime import Runtime
+from app.topics.models import Topic, TopicPaperMatch
 
 WEB_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
@@ -28,6 +30,9 @@ PAGE_SIZE = 25
 JOB_LABELS = {
     "backfill": "三个月回溯",
     "daily_ingest": "每日增量抓取",
+    "quick_review": "AI 列表速判",
+    "deep_read": "AI 建模深读",
+    "weekly_digest": "每周主题邮件",
 }
 JOB_STATUS_LABELS = {
     "queued": "排队中",
@@ -72,11 +77,18 @@ def _job_status_label(value: str) -> str:
     return JOB_STATUS_LABELS.get(value, value)
 
 
+def _active_relevance(rows: object) -> list:
+    items = list(rows or [])
+    active = [row for row in items if getattr(row, "topic", None) is not None and row.topic.is_active]
+    return sorted(active, key=lambda row: (-int(row.score), row.topic_id))
+
+
 templates.env.filters["fmt_date"] = _fmt_date
 templates.env.filters["fmt_local"] = _fmt_local
 templates.env.filters["field_tone"] = _field_tone
 templates.env.filters["job_label"] = _job_label
 templates.env.filters["job_status_label"] = _job_status_label
+templates.env.filters["active_relevance"] = _active_relevance
 
 router = APIRouter(include_in_schema=False)
 
@@ -102,6 +114,12 @@ def paper_list(
     journal: str = "",
     days: str = "30",
     include_non_research: bool = False,
+    q: str = "",
+    topic: str = "",
+    unread: bool = False,
+    saved: bool = False,
+    recommended: bool = False,
+    sort: str = "latest",
     page: int = 1,
 ) -> HTMLResponse:
     rt = _rt(request)
@@ -117,10 +135,17 @@ def paper_list(
         days_param = str(days_value)
     page = max(page, 1)
     selected_journal = journal.strip()
+    search_text = q.strip()[:200]
+    try:
+        selected_topic = int(topic) if topic else None
+    except ValueError:
+        selected_topic = None
+    sort_value = "relevance" if sort == "relevance" and selected_topic is not None else "latest"
     with rt.session() as session:
         stats = get_feed_stats(session, today=today)
         journals = list_journals(session)
         tracked_journals = [j for j in journals if j.is_tracked]
+        active_topics = rt.topics.list_topics(session, active_only=True) if rt.topics is not None else []
         items, total = list_papers(
             session,
             journal_code=selected_journal or None,
@@ -129,6 +154,12 @@ def paper_list(
             include_non_research=include_non_research,
             page=page,
             page_size=PAGE_SIZE,
+            q=search_text or None,
+            unread_only=unread,
+            saved_only=saved,
+            topic_id=selected_topic,
+            recommended_only=recommended,
+            sort=sort_value,
         )
         total_pages = max(1, math.ceil(total / PAGE_SIZE))
         if page > total_pages and total > 0:
@@ -141,6 +172,12 @@ def paper_list(
                 include_non_research=include_non_research,
                 page=page,
                 page_size=PAGE_SIZE,
+                q=search_text or None,
+                unread_only=unread,
+                saved_only=saved,
+                topic_id=selected_topic,
+                recommended_only=recommended,
+                sort=sort_value,
             )
         recent_jobs = list_recent_jobs(session, limit=5)
         active_job = next((j for j in recent_jobs if j.status in {"queued", "running"}), None)
@@ -164,12 +201,21 @@ def paper_list(
                 "selected_journal": selected_journal,
                 "days_param": days_param,
                 "include_non_research": include_non_research,
+                "q_value": search_text,
+                "selected_topic": selected_topic or "",
+                "active_topics": active_topics,
+                "unread_only": unread,
+                "saved_only": saved,
+                "recommended_only": recommended,
+                "sort": sort_value,
                 "total": total,
                 "page": page,
                 "total_pages": total_pages,
                 "today": today,
                 "latest_success_label": _fmt_local(stats.latest_success_at, rt.settings.timezone),
                 "active_job": job_view,
+                "ai_configured": rt.ai.configured if rt.ai is not None else False,
+                "ai_auto_enabled": rt.settings.ai_auto_enabled,
             }
         )
         return templates.TemplateResponse(request, "index.html", context)
@@ -182,8 +228,34 @@ def paper_detail(request: Request, paper_id: int) -> HTMLResponse:
         paper = get_paper(session, paper_id)
         if paper is None:
             raise HTTPException(status_code=404, detail="Paper not found")
+        deep_read = rt.ai.get_deep_read(session, paper) if rt.ai is not None else None
+        relevance = sorted(
+            [row for row in paper.relevance_rows if row.topic is not None and row.topic.is_active],
+            key=lambda row: (-int(row.score), row.topic_id),
+        )
+        matched_topics = (
+            list(
+                session.scalars(
+                    select(Topic)
+                    .join(TopicPaperMatch, TopicPaperMatch.topic_id == Topic.id)
+                    .where(TopicPaperMatch.paper_id == paper_id, Topic.is_active.is_(True))
+                ).all()
+            )
+            if rt.topics is not None
+            else []
+        )
         context = _base_context(request, rt, active_nav="papers")
-        context.update({"paper": paper})
+        context.update(
+            {
+                "paper": paper,
+                "deep_read": deep_read,
+                "relevance_rows": relevance,
+                "matched_topics": matched_topics,
+                "ai_configured": rt.ai.configured if rt.ai is not None else False,
+                "deep_status": request.query_params.get("deep"),
+                "notice": request.query_params.get("notice"),
+            }
+        )
         return templates.TemplateResponse(request, "paper_detail.html", context)
 
 

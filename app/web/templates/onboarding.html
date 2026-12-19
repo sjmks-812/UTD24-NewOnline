@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}使用引导{% endblock %}
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <p class="eyebrow">GETTING STARTED <span class="eyebrow-dot">·</span> SETUP CHECKLIST</p>
+    <h1>四步开始使用</h1>
+    <p class="hero-lede">UTD24 Radar 在本机运行，数据与密钥都留在你自己的电脑。按下面顺序完成配置即可。</p>
+  </div>
+  <div class="hero-actions"><a class="btn btn-ghost" href="/">先逛逛最新论文</a></div>
+</section>
+
+<section class="onboarding-grid">
+  {% for step in steps %}
+  <article class="onboarding-step {% if step.done %}is-done{% endif %}">
+    <div class="step-index">{{ loop.index }}</div>
+    <div class="step-body">
+      <div class="step-head">
+        <h2>{{ step.title }}</h2>
+        <span class="status-badge {{ 'status-ok' if step.done else 'status-idle' }}">{{ '已完成' if step.done else '待完成' }}</span>
+      </div>
+      <p>{{ step.desc }}</p>
+      <a class="btn {{ 'btn-ghost' if step.done else 'btn-primary' }}" href="{{ step.href }}">{% if step.done %}查看 / 修改{% else %}去完成 →{% endif %}</a>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="settings-card onboarding-tip">
+  <h2>使用节奏建议</h2>
+  <div class="source-grid source-grid-3" style="margin-top:12px">
+    <div><strong>每天 5 分钟</strong><p>打开首页看“未读 + 只看达标推荐”，读 TL;DR 与理由，感兴趣的标收藏或打开原文，其余标为已读。</p></div>
+    <div><strong>每周一上午</strong><p>收到按主题分组的邮件精选；如果某些主题推送太杂/太少，调整关键词或阈值即可，不用改代码。</p></div>
+    <div><strong>选题探索</strong><p>对比多个候选主题的“达标数”和实际点开率，保留能持续产生好问题的方向；定期停用不再关心的主题。</p></div>
+  </div>
+</section>
+{% endblock %}

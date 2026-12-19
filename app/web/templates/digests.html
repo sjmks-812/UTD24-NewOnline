@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}周报{% endblock %}
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <p class="eyebrow">WEEKLY DIGEST <span class="eyebrow-dot">·</span> TOPIC GROUPED</p>
+    <h1>每周主题邮件</h1>
+    <p class="hero-lede">每周{{ schedule_text }}自动汇总刚结束的一周（周一至周日）里，达到各主题阈值的 online-first 论文。</p>
+  </div>
+  <div class="hero-actions">
+    <form method="post" action="/actions/digest/run" class="inline-action"><button type="submit" class="btn btn-primary">生成 / 发送 {{ next_week_start }} 周报</button></form>
+    <a class="btn btn-ghost" href="/settings#email">邮件设置</a>
+  </div>
+</section>
+
+{% if notice_data %}
+<div class="notice notice-{{ notice_data[0] }}"><strong>{{ notice_data[1] }}</strong><span>{{ notice_data[2] }}</span>{% if reason %}<span>{{ reason }}</span>{% endif %}</div>
+{% endif %}
+{% if queued %}
+<div class="notice notice-progress"><span class="notice-pulse"></span><div class="notice-body"><strong>周报任务 #{{ queued }} 已入队</strong><span>后台生成并尝试发送；稍后刷新本页查看结果。</span></div></div>
+{% endif %}
+
+{% if not mailer_configured %}
+<div class="notice notice-warn"><strong>尚未配置 SMTP</strong><span>周报仍会生成并保存在下方，但不会发送邮件。</span><a class="notice-link" href="/settings#email">配置邮箱 →</a></div>
+{% elif not digest_enabled %}
+<div class="notice notice-warn"><strong>周报发送已关闭</strong><span>可在设置中重新启用。</span><a class="notice-link" href="/settings#email">前往设置 →</a></div>
+{% endif %}
+
+{% if digests %}
+<section class="digest-list">
+  {% for d in digests %}
+  <article class="digest-card">
+    <div class="digest-head">
+      <div>
+        <div class="digest-week">{{ d.week_start }} <span class="meta-sep">→</span> {{ d.week_end }}</div>
+        <div class="digest-meta">生成于 {{ d.generated_at }}{% if d.sent_at and d.status == 'sent' %} · 发送于 {{ d.sent_at }}{% endif %}{% if d.recipient and d.status == 'sent' %} · 收件人 {{ d.recipient }}{% endif %}</div>
+      </div>
+      <div class="digest-head-right">
+        <span class="digest-status digest-status-{{ d.status }}">{{ d.status_label }}</span>
+        <span class="digest-count">{{ d.papers }} 篇达标</span>
+      </div>
+    </div>
+    {% if d.last_error %}<div class="digest-error">最近错误：{{ d.last_error }}</div>{% endif %}
+    {% if d.topics %}
+    <div class="digest-topics">
+      {% for topic in d.topics %}
+      <details class="digest-topic" {% if loop.first %}open{% endif %}>
+        <summary><span class="digest-topic-name">{{ topic.name }}</span><span class="digest-topic-count">{{ topic.papers|length }} 篇 · 阈值 ≥ {{ topic.threshold }}</span></summary>
+        <div class="digest-papers">
+          {% for p in topic.papers %}
+          <div class="digest-paper">
+            <div class="digest-paper-top"><span class="journal-badge tone-ops">{{ p.journal_short }}</span><span class="digest-score score-high">{{ p.score }} 分</span><span class="digest-date">{{ p.online_date }}</span></div>
+            <h3><a href="/papers/{{ p.id }}">{{ p.title }}</a></h3>
+            {% if p.tldr %}<p class="digest-tldr">{{ p.tldr }}</p>{% endif %}
+            <p class="digest-reason">{{ p.reason }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% elif d.status == 'skipped_empty' %}
+    <p class="digest-empty">该周没有论文达到任何启用主题的推送阈值；默认不发送空邮件。{% if not digest_enabled or not mailer_configured %}（邮件通道未完全配置）{% endif %}</p>
+    {% else %}
+    <p class="digest-empty">快照中没有主题分组数据。</p>
+    {% endif %}
+    <div class="digest-foot">
+      <span class="muted">模型输出仅为筛选辅助，以原文为准。</span>
+      {% if d.topics %}
+      <form method="post" action="/digests/{{ d.id }}/resend" class="inline-action"><button type="submit" class="ghost-btn" {% if not mailer_configured %}disabled title="请先配置 SMTP"{% endif %}>{% if d.status == 'sent' %}重新发送{% else %}发送 / 重发{% endif %}</button></form>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="empty-state">
+  <div class="empty-mark" aria-hidden="true">◇</div>
+  <h3>还没有周报记录</h3>
+  <p>配置主题并等待 AI 评估完成后，每周会自动生成；也可以点击上方按钮立即为上一周生成一封。</p>
+</div>
+{% endif %}
+{% endblock %}

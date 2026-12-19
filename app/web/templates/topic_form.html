@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}编辑主题{% else %}新建主题{% endif %}{% endblock %}
+{% block content %}
+<div class="form-wrap">
+  <a class="back-link" href="/topics">← 返回主题清单</a>
+  <section class="form-card">
+    <p class="eyebrow">{% if is_edit %}EDIT TOPIC{% else %}NEW TOPIC{% endif %}</p>
+    <h1 class="form-title">{% if is_edit %}编辑候选主题{% else %}新建候选主题{% endif %}</h1>
+    <p class="form-lede">方向未收敛没关系：先用宽一点的描述与关键词找信号，之后随时可以改。</p>
+
+    {% if error %}
+    <div class="notice notice-error"><strong>保存失败</strong><span>{{ error }}</span></div>
+    {% endif %}
+
+    <form method="post" action="{% if is_edit %}/topics/{{ topic.id }}{% else %}/topics{% endif %}" class="topic-form">
+      <div class="form-group">
+        <label for="name">主题名称 <span class="required">*</span></label>
+        <input id="name" name="name" type="text" maxlength="120" required value="{{ form_data.name }}" placeholder="例如：平台运营与数字经济">
+      </div>
+
+      <div class="form-group">
+        <label for="description">主题描述 <span class="hint">—— 喂给 AI 的“研究兴趣说明”，决定相关度判断</span></label>
+        <textarea id="description" name="description" rows="5" placeholder="建议说明：感兴趣的核心现象/决策问题、常用的方法或建模视角、希望排除的范围。例如：关注平台/双边市场中的定价、准入、竞争与治理；尤其欢迎博弈论、机制设计、优化与实证结合的研究；不关注纯算法工程实现。">{{ form_data.description }}</textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="include_keywords">包含关键词 <span class="required">*</span></label>
+          <textarea id="include_keywords" name="include_keywords" rows="4" required placeholder="每行一个关键词或短语，也可用逗号分隔&#10;platform&#10;two-sided market&#10;marketplace">{{ form_data.include_keywords }}</textarea>
+          <p class="helper">任一关键词出现在标题/摘要中即命中（不区分大小写）。这是初筛召回条件，可以稍宽；不花钱。</p>
+        </div>
+        <div class="form-group">
+          <label for="exclude_keywords">排除关键词 <span class="hint">（可选）</span></label>
+          <textarea id="exclude_keywords" name="exclude_keywords" rows="4" placeholder="命中任一排除词即直接淘汰&#10;例如：call for papers">{{ form_data.exclude_keywords }}</textarea>
+          <p class="helper">用来滤掉明显不相关的噪音；排除词优先于包含词。</p>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group form-group-small">
+          <label for="push_threshold">推送阈值 <span class="hint">（0–100）</span></label>
+          <input id="push_threshold" name="push_threshold" type="number" min="0" max="100" value="{{ form_data.push_threshold }}">
+          <p class="helper">≥ 该分数的论文会出现在“只看达标推荐”和每周邮件中。默认 80。</p>
+        </div>
+        <div class="form-group">
+          <label for="journal_codes">限定期刊 <span class="hint">（可多选；不选 = 全部追踪期刊）</span></label>
+          <select id="journal_codes" name="journal_codes" multiple size="6">
+            {% for j in journals %}
+              <option value="{{ j.code }}" {% if j.code in selected_journals %}selected{% endif %}>{{ j.short_name }} · {{ j.name }}</option>
+            {% endfor %}
+          </select>
+          <p class="helper">按住 Ctrl（Mac 为 ⌘）可多选。若主题只关心运筹/OM 期刊，可在这里限定。</p>
+        </div>
+      </div>
+
+      <label class="checkbox-field active-toggle">
+        <input type="checkbox" name="is_active" value="true" {% if form_data.is_active %}checked{% endif %}>
+        <span>启用该主题（启用后会参与规则初筛、AI 评估与周报）</span>
+      </label>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">保存主题</button>
+        <a class="btn btn-ghost" href="{% if is_edit %}/topics/{{ topic.id }}{% else %}/topics{% endif %}">取消</a>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.core.config import Settings
+from app.jobs.errors import DeferredJob, PermanentJobError
 from app.jobs.queue import JobQueue, JobSnapshot
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,10 @@ class Worker:
         except asyncio.CancelledError:
             self.queue.fail(job.id, "Worker cancelled during job execution", retryable=True)
             raise
+        except DeferredJob as exc:
+            self.queue.defer(job.id, retry_at=exc.retry_at, note=str(exc))
+        except PermanentJobError as exc:
+            self.queue.fail(job.id, f"{type(exc).__name__}: {exc}", retryable=False)
         except Exception as exc:  # keep the worker alive, record failure
             logger.exception("Job #%s %s crashed", job.id, job.type)
             self.queue.fail(job.id, f"{type(exc).__name__}: {exc}", retryable=True)

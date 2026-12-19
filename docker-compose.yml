@@ -1,0 +1,20 @@
+services:
+  utd24-radar:
+    build: .
+    image: utd24-radar:latest
+    container_name: utd24-radar
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      UTD_HOST: 0.0.0.0
+      UTD_PORT: 8787
+      UTD_DATA_DIR: /data
+    volumes:
+      - utd24-data:/data
+
+volumes:
+  utd24-data:

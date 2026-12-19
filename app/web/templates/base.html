@@ -19,8 +19,12 @@
       </a>
       <nav class="main-nav" aria-label="主导航">
         <a href="/" class="nav-link{% if active_nav == 'papers' %} active{% endif %}">最新论文</a>
+        <a href="/analytics" class="nav-link{% if active_nav == 'analytics' %} active{% endif %}">检索统计</a>
+        <a href="/topics" class="nav-link{% if active_nav == 'topics' %} active{% endif %}">主题清单</a>
+        <a href="/digests" class="nav-link{% if active_nav == 'digests' %} active{% endif %}">周报</a>
+        <a href="/usage" class="nav-link{% if active_nav == 'usage' %} active{% endif %}">AI 用量</a>
         <a href="/status" class="nav-link{% if active_nav == 'status' %} active{% endif %}">运行状态</a>
-        <span class="nav-soon" title="M2 起逐步加入主题筛选、AI 速读；后续加入检索、排名与统计">主题 · AI · 检索统计 <em>规划中</em></span>
+        <a href="/settings" class="nav-link{% if active_nav == 'settings' %} active{% endif %}">设置</a>
       </nav>
     </div>
   </header>

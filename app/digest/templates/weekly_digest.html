@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<body style="margin:0;padding:0;background:#f3f0e8;color:#17282d;font-family:'Segoe UI','Microsoft YaHei',Arial,sans-serif;">
+<div style="max-width:720px;margin:0 auto;padding:28px 16px;">
+  <div style="padding:26px 28px 22px;background:#143f40;border-radius:18px 18px 0 0;color:#fdfbf5;">
+    <div style="font-size:11px;letter-spacing:2px;opacity:.72;font-family:Consolas,monospace;">UTD24 RADAR · WEEKLY DIGEST</div>
+    <h1 style="margin:8px 0 6px;font-family:Georgia,'Songti SC',serif;font-size:30px;line-height:1.25;">本周新上线论文精选</h1>
+    <div style="font-size:14px;opacity:.85;">{{ s.week_start }} 至 {{ s.week_end }} · 按你的候选主题分组 · 共 {{ s.total_papers }} 篇达标</div>
+  </div>
+  <div style="padding:24px 28px 10px;background:#fffdf8;border:1px solid #ded7c8;border-top:none;border-radius:0 0 18px 18px;">
+    <p style="margin:0 0 20px;color:#4e6064;font-size:13.5px;line-height:1.8;">以下论文均在上述时间窗口内在线发表，并按主题相关度达到你为各主题设定的推送阈值（AI 相关度仅作初筛参考，请以原文为准）。同一篇论文只归入得分最高的主题。</p>
+    {% for topic in s.topics %}
+    <div style="margin:0 0 26px;">
+      <div style="padding-bottom:8px;margin-bottom:12px;border-bottom:2px solid #0e766f;">
+        <span style="font-family:Georgia,serif;font-size:22px;font-weight:bold;color:#17282d;">{{ topic.name }}</span>
+        <span style="margin-left:8px;font-size:12px;color:#0e766f;font-weight:bold;">{{ topic.papers|length }} 篇 · 阈值 ≥ {{ topic.threshold }}</span>
+      </div>
+      {% for p in topic.papers %}
+      <div style="margin:0 0 14px;padding:16px 18px;background:#f9f6ee;border:1px solid #e4decf;border-radius:12px;">
+        <div style="font-size:12px;color:#0e766f;font-weight:bold;margin-bottom:4px;">
+          {{ p.journal_short }} · {{ p.online_date }} <span style="float:right;background:#ddf1e6;color:#155d42;padding:1px 9px;border-radius:999px;">{{ p.score }} 分</span>
+        </div>
+        <div style="font-family:Georgia,'Songti SC',serif;font-size:19px;font-weight:bold;line-height:1.4;margin-bottom:5px;">
+          <a href="{{ p.url or (base_url ~ '/papers/' ~ p.id) }}" style="color:#17282d;text-decoration:none;">{{ p.title }}</a>
+        </div>
+        <div style="font-size:12.5px;color:#5c6e72;margin-bottom:8px;">{{ p.authors|join(', ') }}</div>
+        {% if p.tldr %}<div style="font-size:13.5px;line-height:1.8;color:#263a3f;margin-bottom:6px;"><strong>TL;DR：</strong>{{ p.tldr }}</div>{% endif %}
+        <div style="font-size:12.5px;line-height:1.75;color:#586d71;margin-bottom:10px;"><strong>相关理由：</strong>{{ p.reason }}</div>
+        <div style="font-size:12.5px;">
+          {% if p.url %}<a href="{{ p.url }}" style="color:#0a5a55;font-weight:bold;text-decoration:none;">打开原文 / DOI ↗</a>{% endif %}
+          <span style="color:#b5ab98;padding:0 8px;">|</span>
+          <a href="{{ base_url }}/papers/{{ p.id }}" style="color:#0a5a55;text-decoration:none;">在本地查看详情</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <div style="padding:16px 0 6px;border-top:1px solid #e4decf;color:#7a898c;font-size:11.5px;line-height:1.8;">
+      数据来自 Crossref、OpenAlex 与出版社公开 RSS；AI 速判基于标题与摘要生成，不作为学术评价。你可以在 UTD24 Radar 的“主题清单”或“设置”中调整关键词、阈值与推送偏好。<br>
+      本地控制台：<a href="{{ base_url }}" style="color:#0a5a55;">{{ base_url }}</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

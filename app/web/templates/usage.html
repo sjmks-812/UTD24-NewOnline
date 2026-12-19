@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}AI 用量{% endblock %}
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <p class="eyebrow">AI USAGE <span class="eyebrow-dot">·</span> BUDGET GUARD</p>
+    <h1>AI 用量与预算</h1>
+    <p class="hero-lede">只对通过关键词初筛的论文调用 AI；相同输入复用缓存。达到月度上限后会自动暂停并延期到下次预算周期。</p>
+  </div>
+  <div class="hero-actions">
+    <form method="post" action="/actions/ai-enqueue" class="inline-action"><button type="submit" class="btn btn-primary">评估 / 重试待评论文</button></form>
+  </div>
+</section>
+
+{% if not ai_configured %}
+<div class="notice notice-warn">
+  <strong>尚未配置 DeepSeek API Key</strong>
+  <span>规则初筛、最新清单与状态页仍可正常使用。请先在设置中填入 API Key 后再点击“评估/重试待评论文”。</span>
+  <a class="notice-link" href="/settings">前往设置 →</a>
+</div>
+{% elif not ai_auto_enabled %}
+<div class="notice notice-warn"><strong>自动 AI 评估已关闭</strong><span>可在设置中重新启用，或点击右上角“评估/重试待评论文”手动入队。</span><a class="notice-link" href="/settings">设置 →</a></div>
+{% endif %}
+
+<section class="stat-grid">
+  <div class="stat-card stat-card-accent">
+    <div class="stat-label">本月已结算（估算）</div>
+    <div class="stat-value">¥{{ '%.2f'|format(usage.spent_cny) }}</div>
+    <div class="stat-foot">预算上限 ¥{{ '%.2f'|format(usage.budget_cny) }} / 月</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">剩余额度</div>
+    <div class="stat-value">¥{{ '%.2f'|format(usage.remaining_cny) }}</div>
+    <div class="stat-foot">进行中预留 ¥{{ '%.2f'|format(usage.reserved_cny) }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">成功调用 / 失败</div>
+    <div class="stat-value">{{ usage.calls_succeeded }}<small>/ {{ usage.calls_failed }}</small></div>
+    <div class="stat-foot">进行中预留 {{ usage.calls_reserved }} 次</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Tokens 消耗</div>
+    <div class="stat-value">{{ '{:,}'.format(usage.prompt_tokens + usage.completion_tokens) }}</div>
+    <div class="stat-foot">输入 {{ '{:,}'.format(usage.prompt_tokens) }} · 输出 {{ '{:,}'.format(usage.completion_tokens) }}</div>
+  </div>
+</section>
+
+<section class="budget-panel">
+  <div class="budget-head">
+    <strong>2026 年 12 月预算使用</strong>
+    <span>已用 ¥{{ '%.2f'|format(usage.spent_cny) }} / ¥{{ '%.2f'|format(usage.budget_cny) }}{% if usage.reserved_micros %} · 另有预留 ¥{{ '%.2f'|format(usage.reserved_cny) }}{% endif %}</span>
+  </div>
+  <div class="budget-track">
+    <span class="budget-spent" style="width: {{ ([usage.spent_cny / usage.budget_cny * 100 if usage.budget_cny > 0 else 0, 100]|min) }}%"></span>
+    <span class="budget-reserved" style="width: {{ ([usage.reserved_cny / usage.budget_cny * 100 if usage.budget_cny > 0 else 0, 100]|min) }}%"></span>
+  </div>
+  <p class="budget-note">费用依据 DeepSeek 返回的 token 用量与设置中的单价估算（默认按 deepseek-flash 峰时价格保守估算，单位 CNY / 百万 tokens；可在设置中修改）。实际扣费以 DeepSeek 平台账单为准。待评估候选约 {{ pending_approx }} 篇（按“命中但尚无任何主题评分”的论文近似估算）。</p>
+</section>
+
+<section class="panel">
+  <div class="panel-heading">
+    <div><div class="section-kicker">AI CALL LEDGER</div><h2>最近调用记录</h2></div>
+    <span class="panel-hint">每次付费调用都有回执：成功/失败、token、估算费用、错误码</span>
+  </div>
+  {% if calls %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>#</th><th>论文</th><th>用途</th><th>状态</th><th>模型</th><th class="num">输入 tokens</th><th class="num">输出 tokens</th><th class="num">估算费用</th><th>时间</th><th>错误</th></tr></thead>
+      <tbody>
+        {% for call in calls %}
+        <tr>
+          <td class="num">{{ call.id }}</td>
+          <td>{% if call.paper_id %}<a href="/papers/{{ call.paper_id }}">#{{ call.paper_id }}</a>{% else %}—{% endif %}</td>
+          <td>{{ call.kind_label }}</td>
+          <td><span class="jobstatus jobstatus-{{ 'succeeded' if call.status == 'succeeded' else ('failed' if call.status in ['failed','released'] else 'running') }}">{{ {'succeeded':'成功','failed':'失败','reserved':'进行中','released':'已释放'}.get(call.status, call.status) }}</span></td>
+          <td class="table-sub">{{ call.model }}</td>
+          <td class="num">{{ '{:,}'.format(call.prompt_tokens) }}</td>
+          <td class="num">{{ '{:,}'.format(call.completion_tokens) }}</td>
+          <td class="num">¥{{ '%.4f'|format(call.cost_cny) }}</td>
+          <td class="nowrap">{{ call.created_at }}</td>
+          <td class="table-error">{% if call.error %}<span title="{{ call.error }}">{{ call.error[:80] }}{% if call.error|length > 80 %}…{% endif %}</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-simple">还没有任何 AI 调用记录。配置 API Key 并创建主题后，命中论文会自动进入评估队列。</div>
+  {% endif %}
+</section>
+{% endblock %}

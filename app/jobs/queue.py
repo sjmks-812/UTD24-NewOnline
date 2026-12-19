@@ -156,6 +156,20 @@ class JobQueue:
                 logger.error("Job #%s %s permanently failed: %s", job.id, job.type, error[:500])
             session.commit()
 
+    def defer(self, job_id: int, *, retry_at: datetime, note: str) -> None:
+        """Release a running job back to the queue without burning an attempt."""
+        with self.session_factory() as session:
+            job = session.get(Job, job_id)
+            if job is None:
+                return
+            job.status = "queued"
+            job.available_at = retry_at
+            job.lease_until = None
+            job.attempts = max((job.attempts or 1) - 1, 0)
+            job.last_error = note[:4000]
+            session.commit()
+            logger.info("Job #%s %s deferred until %s: %s", job.id, job.type, retry_at, note[:200])
+
     def recover_orphaned_jobs(self) -> int:
         """Called once at startup: jobs left 'running' belong to a dead process."""
         recovered = 0

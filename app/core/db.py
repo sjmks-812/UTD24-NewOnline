@@ -18,9 +18,13 @@ class Base(DeclarativeBase):
 
 def _import_all_models() -> None:
     """Import model modules so every table is registered on Base.metadata."""
+    import app.ai.models  # noqa: F401
     import app.catalog.models  # noqa: F401
+    import app.digest.models  # noqa: F401
     import app.jobs.models  # noqa: F401
+    import app.library.models  # noqa: F401
     import app.papers.models  # noqa: F401
+    import app.topics.models  # noqa: F401
 
 
 def create_engine_for(settings: Settings) -> Engine:
@@ -37,6 +41,10 @@ def create_engine_for(settings: Settings) -> Engine:
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=5000")
+        # Large result sets (CSV/BibTeX export, analytics) otherwise spill to
+        # SQLite temp files; some Windows sandbox/temp ACL setups reject those
+        # with "unable to open database file". Keep sort temp data in memory.
+        cursor.execute("PRAGMA temp_store=MEMORY")
         cursor.close()
 
     return engine

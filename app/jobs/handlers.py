@@ -6,12 +6,16 @@ from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.ai.service import AIService
 from app.catalog.models import JournalSyncState
 from app.catalog.repository import list_journals
 from app.core.config import Settings
 from app.core.timeutil import local_today, to_local
+from app.digest.service import DigestService
 from app.ingestion.service import IngestionService
+from app.jobs.errors import PermanentJobError
 from app.jobs.queue import JobSnapshot
+from app.topics.service import TopicService
 
 logger = logging.getLogger(__name__)
 
@@ -26,16 +30,51 @@ class JobHandlers:
         settings: Settings,
         session_factory: sessionmaker[Session],
         ingestion: IngestionService,
+        *,
+        topic_service: TopicService | None = None,
+        ai_service: AIService | None = None,
+        digest_service: DigestService | None = None,
     ):
         self.settings = settings
         self.session_factory = session_factory
         self.ingestion = ingestion
+        self.topic_service = topic_service
+        self.ai_service = ai_service
+        self.digest_service = digest_service
 
     def mapping(self) -> dict[str, Any]:
         return {
             "backfill": self.handle_backfill,
             "daily_ingest": self.handle_daily_ingest,
+            "quick_review": self.handle_quick_review,
+            "deep_read": self.handle_deep_read,
+            "weekly_digest": self.handle_weekly_digest,
         }
+
+    async def handle_quick_review(self, job: JobSnapshot, progress: ProgressCallback) -> dict[str, Any]:
+        if self.ai_service is None:
+            raise PermanentJobError("AI service is not configured")
+        paper_id = int(job.payload_json["paper_id"])
+        progress({"phase": "reviewing", "paper_id": paper_id})
+        return await self.ai_service.review_paper_quick(paper_id, job.payload_json.get("input_hash"))
+
+    async def handle_deep_read(self, job: JobSnapshot, progress: ProgressCallback) -> dict[str, Any]:
+        if self.ai_service is None:
+            raise PermanentJobError("AI service is not configured")
+        paper_id = int(job.payload_json["paper_id"])
+        progress({"phase": "reading", "paper_id": paper_id})
+        return await self.ai_service.review_deep_read(paper_id)
+
+    async def handle_weekly_digest(self, job: JobSnapshot, progress: ProgressCallback) -> dict[str, Any]:
+        if self.digest_service is None:
+            raise PermanentJobError("Digest service is not configured")
+        payload = job.payload_json
+        week_start = date.fromisoformat(payload["week_start"])
+        week_end = date.fromisoformat(payload["week_end"])
+        progress({"phase": "building_digest", "week_start": week_start.isoformat(), "week_end": week_end.isoformat()})
+        result = self.digest_service.run_digest(week_start, week_end)
+        progress({"phase": "finished", "result": result})
+        return result
 
     async def handle_backfill(self, job: JobSnapshot, progress: ProgressCallback) -> dict[str, Any]:
         payload = job.payload_json
@@ -139,4 +178,14 @@ class JobHandlers:
                 "journals_failed": summary["journals_failed"],
             }
         )
+        # New papers may match existing topics. Rebuilding is idempotent and only
+        # invalidates cached AI results when a paper's match set actually changes.
+        if self.topic_service is not None:
+            try:
+                self.topic_service.rebuild_matches()
+                if self.ai_service is not None:
+                    summary["quick_enqueue"] = self.ai_service.enqueue_pending_quick_reviews()
+            except Exception as exc:  # never fail a completed ingestion because of topic/AI bookkeeping
+                logger.exception("Post-ingestion topic/AI bookkeeping failed")
+                summary["errors"].append({"journal": "_post_ingest", "error": f"{type(exc).__name__}: {exc}"[:1000]})
         return summary

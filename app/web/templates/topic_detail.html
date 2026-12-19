@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ topic.name }}{% endblock %}
+{% block content %}
+{% set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+<div class="topic-head">
+  <div>
+    <a class="back-link" href="/topics">← 返回主题清单</a>
+    <div class="topic-title-row">
+      <h1>{{ topic.name }}</h1>
+      <span class="topic-status {% if topic.is_active %}is-on{% else %}is-off{% endif %}">{% if topic.is_active %}启用中{% else %}已停用{% endif %}</span>
+    </div>
+    <p class="topic-lede">{{ topic.description or '尚未填写主题描述。AI 只能主要依据主题名称和关键词猜测你的兴趣，建议补充描述。' }}</p>
+    <div class="topic-meta">
+      <span>包含词：{% for kw in topic.include_keywords_json or [] %}<span class="chip chip-keyword">{{ kw }}</span>{% endfor %}</span>
+      {% if topic.exclude_keywords_json %}<span>排除词：{% for kw in topic.exclude_keywords_json %}<span class="chip chip-exclude">{{ kw }}</span>{% endfor %}</span>{% endif %}
+      <span>关注期刊：{% if matched_journals %}{{ matched_journals|join('、') }}{% else %}全部追踪期刊{% endif %}</span>
+      <span>推送阈值：≥ {{ topic.push_threshold }}</span>
+    </div>
+  </div>
+  <div class="topic-actions">
+    <a class="btn btn-primary" href="/topics/{{ topic.id }}/edit">编辑主题</a>
+    <form method="post" action="/topics/{{ topic.id }}/rebuild" class="inline-action"><button type="submit" class="btn btn-ghost">重新初筛</button></form>
+    <form method="post" action="/topics/{{ topic.id }}/toggle" class="inline-action"><button type="submit" class="btn btn-ghost">{% if topic.is_active %}停用{% else %}启用{% endif %}</button></form>
+    <form method="post" action="/topics/{{ topic.id }}/delete" class="inline-action" onsubmit="return confirm('确定删除这个主题吗？匹配记录与 AI 评分会一并删除，论文本身不受影响。');"><button type="submit" class="btn btn-danger-ghost">删除</button></form>
+  </div>
+</div>
+
+{% if notice %}
+<div class="notice notice-ok" role="status">
+  {% if notice == 'saved' %}<strong>主题已保存</strong><span>规则初筛已重建；若配置了 API Key，命中且未评估的论文已进入 AI 队列。</span>
+  {% elif notice == 'rebuilt' %}<strong>已重新初筛</strong><span>新命中的候选已尝试加入 AI 队列。</span>
+  {% elif notice == 'resumed' %}<strong>主题已启用</strong><span>未评估的命中论文已尝试加入 AI 队列。</span>
+  {% elif notice == 'paused' %}<strong>主题已停用</strong><span>历史数据保留，但不再出现在首页主题筛选与周报中。</span>
+  {% elif notice == 'created' %}<strong>主题已创建</strong><span>已对存量论文完成关键词初筛。</span>
+  {% endif %}
+</div>
+{% endif %}
+{% if not ai_configured %}
+<div class="notice notice-warn"><strong>尚未配置 DeepSeek API Key</strong><span>目前只完成了规则初筛；配置后才会生成 TL;DR 与相关度。</span><a class="notice-link" href="/usage">查看 AI 状态 →</a></div>
+{% endif %}
+
+<section class="stat-grid stat-grid-compact">
+  <div class="stat-card stat-card-accent">
+    <div class="stat-label">初筛命中（候选）</div>
+    <div class="stat-value">{{ stats.matched }}</div>
+    <div class="stat-foot">关键词规则召回</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">AI 已评估</div>
+    <div class="stat-value">{{ stats.assessed }}</div>
+    <div class="stat-foot">待评估约 {{ [stats.matched - stats.assessed, 0]|max }} 篇</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">达到阈值</div>
+    <div class="stat-value">{{ stats.high }}</div>
+    <div class="stat-foot">相关度 ≥ {{ topic.push_threshold }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">推送阈值</div>
+    <div class="stat-value">{{ topic.push_threshold }}<small>分</small></div>
+    <div class="stat-foot">用于推荐筛选与周报</div>
+  </div>
+</section>
+
+<section class="filter-panel topic-filter-panel">
+  <div class="topic-toolbar">
+    <div class="segmented">
+      <a class="segment{% if sort == 'relevance' %} active{% endif %}" href="/topics/{{ topic.id }}?sort=relevance{% if recommended %}&recommended=true{% endif %}">按相关度</a>
+      <a class="segment{% if sort != 'relevance' %} active{% endif %}" href="/topics/{{ topic.id }}?sort=latest{% if recommended %}&recommended=true{% endif %}">按上线日期</a>
+    </div>
+    <a class="segment{% if recommended %} active{% endif %}" href="/topics/{{ topic.id }}?sort={{ sort }}{% if not recommended %}&recommended=true{% endif %}">{% if recommended %}✓ 只看达标推荐{% else %}只看达标推荐（≥{{ topic.push_threshold }}）{% endif %}</a>
+    <span class="toolbar-count">共 {{ total }} 篇{% if recommended %}达标{% else %}初筛命中{% endif %}论文</span>
+  </div>
+</section>
+
+<section class="paper-list">
+  {% for paper in papers %}
+    {% include "_paper_card.html" %}
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-mark" aria-hidden="true">◇</div>
+    <h3>{% if recommended and stats.matched %}还没有达到阈值的论文{% else %}这个主题还没有命中论文{% endif %}</h3>
+    <p>{% if recommended and stats.matched %}可以把阈值调低，或等待 AI 评估完成 / 新论文上线。{% else %}可以尝试增加更宽泛的关键词或同义表达，然后保存主题；系统会对已入库论文重新初筛。{% endif %}</p>
+    <p style="margin-top:16px"><a class="btn btn-primary" href="/topics/{{ topic.id }}/edit">编辑关键词 →</a></p>
+  </div>
+  {% endfor %}
+</section>
+
+{% if total_pages > 1 %}
+<nav class="pagination" aria-label="分页">
+  {% if page > 1 %}<a class="page-link" href="{{ request.url.include_query_params(page=page-1) }}">← 上一页</a>{% else %}<span class="page-link disabled">← 上一页</span>{% endif %}
+  <span class="page-current">第 {{ page }} / {{ total_pages }} 页</span>
+  {% if page < total_pages %}<a class="page-link" href="{{ request.url.include_query_params(page=page+1) }}">下一页 →</a>{% else %}<span class="page-link disabled">下一页 →</span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

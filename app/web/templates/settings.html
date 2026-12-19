@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <p class="eyebrow">SETTINGS <span class="eyebrow-dot">·</span> LOCAL FIRST</p>
+    <h1>设置</h1>
+    <p class="hero-lede">密钥只写入本机 <code>.env</code>，不会进入数据库、日志或 Git。修改后立即生效。</p>
+  </div>
+  <div class="hero-actions"><a class="btn btn-ghost" href="/onboarding">查看使用引导</a></div>
+</section>
+
+{% if notice_data %}
+<div class="notice notice-{{ notice_data[0] }}" role="status"><strong>{{ notice_data[1] }}</strong><span>{{ notice_data[2] }}</span></div>
+{% endif %}
+{% if error %}
+<div class="notice notice-error"><strong>设置未保存</strong><span>{{ error }}</span></div>
+{% endif %}
+
+<form method="post" action="/settings" class="settings-form" autocomplete="off">
+  <input type="hidden" name="next_url" value="{{ next_url }}">
+
+  <section class="settings-card" id="llm">
+    <div class="settings-card-head">
+      <div><div class="section-kicker">AI PROVIDER</div><h2>DeepSeek 大模型</h2></div>
+      <span class="status-badge {{ 'status-ok' if has_llm_key else 'status-idle' }}">{{ 'API Key 已配置' if has_llm_key else '未配置' }}</span>
+    </div>
+    <p class="settings-desc">默认使用 <code>deepseek-flash</code>、关闭 thinking 的 JSON 模式，适配我们的速判与摘要级深读。更换模型或供应商时填兼容 OpenAI Chat Completions 的 Base URL。</p>
+    <div class="form-grid-2">
+      <div class="form-group form-group-wide">
+        <label for="llm_api_key">DeepSeek API Key</label>
+        <input id="llm_api_key" name="llm_api_key" type="password" value="" autocomplete="new-password" placeholder="{% if has_llm_key %}已配置：{{ llm_key_mask }}（留空保持不变）{% else %}粘贴你的 DeepSeek API Key（sk-...）{% endif %}">
+        <p class="helper">仅保存在本机 <code>.env</code>（已 gitignore）；页面永远不会回显完整密钥。</p>
+      </div>
+      <div class="form-group">
+        <label for="llm_base_url">Base URL</label>
+        <input id="llm_base_url" name="llm_base_url" type="text" value="{{ settings.llm_base_url }}" placeholder="https://api.deepseek.com">
+      </div>
+      <div class="form-group">
+        <label for="llm_model">模型名称</label>
+        <input id="llm_model" name="llm_model" type="text" value="{{ settings.llm_model }}" placeholder="deepseek-flash">
+      </div>
+      <div class="form-group">
+        <label for="llm_monthly_budget_cny">月度预算上限（CNY）</label>
+        <input id="llm_monthly_budget_cny" name="llm_monthly_budget_cny" type="number" min="0" step="0.01" value="{{ settings.llm_monthly_budget_cny }}">
+        <p class="helper">达到上限后自动任务会延期到下一个自然月，不会静默超支。</p>
+      </div>
+      <div class="form-group">
+        <label for="llm_input_price_per_million_cny">输入单价（CNY / 百万 tokens）</label>
+        <input id="llm_input_price_per_million_cny" name="llm_input_price_per_million_cny" type="number" min="0" step="0.01" value="{{ settings.llm_input_price_per_million_cny }}">
+      </div>
+      <div class="form-group">
+        <label for="llm_output_price_per_million_cny">输出单价（CNY / 百万 tokens）</label>
+        <input id="llm_output_price_per_million_cny" name="llm_output_price_per_million_cny" type="number" min="0" step="0.01" value="{{ settings.llm_output_price_per_million_cny }}">
+        <p class="helper">默认按 deepseek-flash 峰时 cache-miss 价格保守估算（约 $0.30 / $1.20 每百万 token，汇率 ~7.2）。DeepSeek 调价后请在此更新；估算以平台实际账单为准。</p>
+      </div>
+      <div class="form-group checkbox-group">
+        <label class="checkbox-field"><input type="hidden" name="ai_auto_enabled" value="0"><input type="checkbox" name="ai_auto_enabled" value="true" {% if settings.ai_auto_enabled %}checked{% endif %}><span>启用自动 AI 速判（命中主题的新论文自动入队）</span></label>
+        <label class="checkbox-field"><input type="hidden" name="llm_thinking_enabled" value="0"><input type="checkbox" name="llm_thinking_enabled" value="true" {% if settings.llm_thinking_enabled %}checked{% endif %}><span>开启 thinking 思考模式（更慢更贵，结构化解题不一定需要）</span></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="settings-card" id="email">
+    <div class="settings-card-head">
+      <div><div class="section-kicker">EMAIL DIGEST</div><h2>每周主题邮件</h2></div>
+      <span class="status-badge {{ 'status-ok' if mailer_configured else 'status-idle' }}">{{ 'SMTP 已配置' if mailer_configured else 'SMTP 未配置' }}</span>
+    </div>
+    {% if notice_data and notice_code in ['email_ok', 'email_fail'] %}
+    <div class="notice notice-{{ notice_data[0] }} settings-inline-notice" role="status"><strong>{{ notice_data[1] }}</strong><span>{{ notice_data[2] }}</span></div>
+    {% endif %}
+    <p class="settings-desc">周一封邮件按主题汇总上周新上线且相关度达到各主题阈值的论文。未配置 SMTP 时仍会生成周报记录，只是不发送。QQ 邮箱 / 163 邮箱通常使用 SSL 465 端口和“SMTP 授权码”（不是登录密码）。</p>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label for="email_smtp_host">SMTP 主机</label>
+        <input id="email_smtp_host" name="email_smtp_host" type="text" value="{{ settings.email_smtp_host }}" placeholder="smtp.qq.com">
+        <p class="helper">这里填邮件服务器地址：QQ 邮箱是 <code>smtp.qq.com</code>，163 邮箱是 <code>smtp.163.com</code>；不要填成自己的邮箱地址。</p>
+      </div>
+      <div class="form-group">
+        <label for="email_smtp_port">端口</label>
+        <input id="email_smtp_port" name="email_smtp_port" type="number" min="1" max="65535" value="{{ settings.email_smtp_port }}">
+      </div>
+      <div class="form-group">
+        <label for="email_smtp_security">安全方式</label>
+        <select id="email_smtp_security" name="email_smtp_security">
+          <option value="ssl" {% if settings.email_smtp_security == 'ssl' %}selected{% endif %}>SSL（通常 465）</option>
+          <option value="starttls" {% if settings.email_smtp_security == 'starttls' %}selected{% endif %}>STARTTLS（通常 587）</option>
+          <option value="none" {% if settings.email_smtp_security == 'none' %}selected{% endif %}>不加密（不推荐）</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="email_smtp_username">SMTP 用户名</label>
+        <input id="email_smtp_username" name="email_smtp_username" type="text" value="{{ settings.email_smtp_username }}" placeholder="通常是完整邮箱地址">
+      </div>
+      <div class="form-group">
+        <label for="email_smtp_password">SMTP 授权码 / 密码</label>
+        <input id="email_smtp_password" name="email_smtp_password" type="password" value="" autocomplete="new-password" placeholder="{% if has_smtp_password %}已配置：{{ smtp_password_mask }}（留空保持不变）{% else %}填入授权码（QQ/163 需在邮箱设置里开启 SMTP 并生成授权码）{% endif %}">
+      </div>
+      <div class="form-group">
+        <label for="email_from">发件人（From）</label>
+        <input id="email_from" name="email_from" type="text" value="{{ settings.email_from }}" placeholder="you@example.com">
+      </div>
+      <div class="form-group form-group-wide">
+        <label for="email_to">收件人（多个用英文逗号分隔）</label>
+        <input id="email_to" name="email_to" type="text" value="{{ settings.email_to }}" placeholder="you@example.com">
+      </div>
+      <div class="form-group checkbox-group">
+        <label class="checkbox-field"><input type="hidden" name="digest_enabled" value="0"><input type="checkbox" name="digest_enabled" value="true" {% if settings.digest_enabled %}checked{% endif %}><span>启用每周主题邮件</span></label>
+      </div>
+      <div class="form-group">
+        <label>周报发送时间（{{ settings.timezone }}）</label>
+        <div class="time-fields">
+          <select name="weekly_digest_day" aria-label="周报星期">
+            {% for code, label in day_choices %}<option value="{{ code }}" {% if settings.weekly_digest_day == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <input name="weekly_digest_hour" type="number" min="0" max="23" value="{{ settings.weekly_digest_hour }}" aria-label="周报小时"><span>:</span>
+          <input name="weekly_digest_minute" type="number" min="0" max="59" value="{{ settings.weekly_digest_minute }}" aria-label="周报分钟">
+        </div>
+        <p class="helper">默认周一 08:00，内容为刚结束的周一至周日（按 online-first 日期）。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="settings-card" id="schedule">
+    <div class="settings-card-head">
+      <div><div class="section-kicker">SCHEDULE</div><h2>每日自动抓取</h2></div>
+      <span class="panel-hint">时区：{{ settings.timezone }}</span>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label>每日增量抓取时间</label>
+        <div class="time-fields">
+          <input name="daily_ingest_hour" type="number" min="0" max="23" value="{{ settings.daily_ingest_hour }}" aria-label="小时"><span>:</span>
+          <input name="daily_ingest_minute" type="number" min="0" max="59" value="{{ settings.daily_ingest_minute }}" aria-label="分钟">
+        </div>
+        <p class="helper">程序未运行而错过的任务，会在下次启动时补做；已完成的日期不会重复入队。</p>
+      </div>
+      <div class="form-group">
+        <label>每日增量回看窗口</label>
+        <p class="static-value">{{ settings.incremental_lookback_days }} 天（避免晚登记/晚索引漏文，重复记录自动去重）</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="settings-card" id="system">
+    <div class="settings-card-head">
+      <div><div class="section-kicker">SYSTEM</div><h2>本机数据与版本</h2></div>
+      <span class="panel-hint">{{ app_name }} v{{ app_version }}</span>
+    </div>
+    <dl class="settings-info-grid">
+      <div><dt>数据目录</dt><dd><code>{{ data_dir }}</code></dd></div>
+      <div><dt>环境文件</dt><dd><code>{{ env_path }}</code></dd></div>
+      <div><dt>服务地址</dt><dd><code>http://{{ settings.host }}:{{ settings.port }}</code></dd></div>
+      <div><dt>追踪期刊</dt><dd>24 本现行 UTD24 · 见 <a href="/status">运行状态</a></dd></div>
+    </dl>
+    <p class="helper">修改模型单价、预算或时间后无需重启即可生效；若计划任务热更新失败，重启程序即可。密钥字段留空表示保持当前值。</p>
+  </section>
+
+  <div class="settings-savebar">
+    <span class="muted">保存会更新本地 <code>.env</code>；不会提交、上传或发送给第三方。</span>
+    <button type="submit" class="btn btn-primary btn-large">保存全部设置</button>
+  </div>
+</form>
+
+<section class="settings-card settings-action-card">
+  <div>
+    <h2>测试邮件通道</h2>
+    <p class="settings-desc" style="margin-bottom:0">使用已保存的 SMTP 设置发送一封测试邮件。若刚修改邮箱设置，请先点击上方“保存全部设置”。</p>
+  </div>
+  <form method="post" action="/actions/email/test" class="inline-action"><button type="submit" class="btn btn-secondary" {% if not mailer_configured %}disabled title="请先保存 SMTP 配置"{% endif %}>发送测试邮件</button></form>
+</section>
+{% endblock %}

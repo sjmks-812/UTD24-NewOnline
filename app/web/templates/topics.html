@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}主题清单{% endblock %}
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <p class="eyebrow">TOPIC WATCHLISTS <span class="eyebrow-dot">·</span> KEYWORD PREFILTER</p>
+    <h1>候选主题清单</h1>
+    <p class="hero-lede">每个主题是一份小型“关注雷达”：关键词负责初筛召回，DeepSeek 再依据主题描述给出相关度与理由。</p>
+  </div>
+  <div class="hero-actions"><a class="btn btn-primary" href="/topics/new">＋ 新建主题</a></div>
+</section>
+
+{% if not ai_configured %}
+<div class="notice notice-warn">
+  <strong>尚未配置 DeepSeek API Key</strong>
+  <span>关键词规则初筛仍然可用；配置 API Key 后才会生成 TL;DR、相关度与理由。</span>
+  <a class="notice-link" href="/usage">查看 AI 用量 →</a>
+</div>
+{% endif %}
+
+{% if topic_views %}
+<section class="topic-grid">
+  {% for v in topic_views %}
+  <article class="topic-card{% if not v.topic.is_active %} is-paused{% endif %}">
+    <div class="topic-card-top">
+      <span class="topic-status {% if v.topic.is_active %}is-on{% else %}is-off{% endif %}">{% if v.topic.is_active %}启用中{% else %}已停用{% endif %}</span>
+      <span class="topic-threshold">推送阈值 ≥ {{ v.topic.push_threshold }}</span>
+    </div>
+    <h2 class="topic-card-title"><a href="/topics/{{ v.topic.id }}">{{ v.topic.name }}</a></h2>
+    <p class="topic-desc">{{ v.topic.description or '尚未填写主题描述。建议写清感兴趣的现象、方法偏好与排除范围。' }}</p>
+    <div class="chip-row">
+      {% for kw in (v.topic.include_keywords_json or [])[:6] %}<span class="chip chip-keyword">{{ kw }}</span>{% endfor %}
+      {% if (v.topic.include_keywords_json or [])|length > 6 %}<span class="chip chip-more">+{{ (v.topic.include_keywords_json|length) - 6 }}</span>{% endif %}
+    </div>
+    <div class="topic-mini-stats">
+      <div><span class="mini-num">{{ v.stats.matched }}</span><span class="mini-label">初筛命中</span></div>
+      <div><span class="mini-num">{{ v.stats.assessed }}</span><span class="mini-label">AI 已评</span></div>
+      <div><span class="mini-num">{{ v.stats.high }}</span><span class="mini-label">达到阈值</span></div>
+    </div>
+    <div class="topic-card-foot">
+      <span class="muted">{% if v.journal_count %}限定 {{ v.journal_count }} 本刊{% else %}全部 24 刊{% endif %}</span>
+      <span class="topic-links"><a href="/topics/{{ v.topic.id }}">查看论文 →</a><a href="/topics/{{ v.topic.id }}/edit">编辑</a></span>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="empty-state">
+  <div class="empty-mark" aria-hidden="true">◇</div>
+  <h3>从第一个候选方向开始</h3>
+  <p>选题期可以同时建几个主题（如平台运营、供应链与风险、医疗运营），各自设置关键词与阈值；比较一段时间后再决定往哪走。</p>
+  <p style="margin-top:16px"><a class="btn btn-primary" href="/topics/new">创建第一个主题 →</a></p>
+</div>
+{% endif %}
+
+<section class="source-notes" style="margin-top:26px">
+  <h2>主题是怎么工作的</h2>
+  <div class="source-grid source-grid-3">
+    <div><strong>① 关键词初筛（不花钱）</strong><p>在标题与摘要中匹配“包含关键词”中的任意一个，并排除任一“排除关键词”；未命中不会送 AI。</p></div>
+    <div><strong>② AI 相关度（受预算约束）</strong><p>每篇命中论文与它命中的所有启用主题一起送给 DeepSeek；返回中文 TL;DR、内容/方法标签，以及每个主题 0–100 分和理由。</p></div>
+    <div><strong>③ 阈值与推送</strong><p>主题的“推送阈值”用于“只看达标推荐”和周报精选，不会触发重新评分。相关度只是筛选辅助，不是学术评价。</p></div>
+  </div>
+</section>
+{% endblock %}

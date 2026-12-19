@@ -67,7 +67,8 @@ def test_home_lists_paper_and_filters(client, runtime, settings):
     assert detail.status_code == 200
     assert "Platform Design with Strategic Sellers" in detail.text
     assert "derive optimal mechanisms" in detail.text
-    assert "AI 速读与主题相关度" in detail.text
+    assert "AI 速判" in detail.text
+    assert "结构化建模速读" in detail.text
     missing = client.get("/papers/999999")
     assert missing.status_code == 404
 

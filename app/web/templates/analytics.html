@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}检索与统计{% endblock %}
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <p class="eyebrow">INSIGHTS <span class="eyebrow-dot">·</span> RANKINGS &amp; STATISTICS</p>
+    <h1>检索、排名与统计</h1>
+    <p class="hero-lede">基于已入库的 UTD24 公开元数据，看看谁在写、写什么、发在哪、和谁合作。所有图表只使用当前筛选范围内的研究型论文。</p>
+  </div>
+  <div class="hero-actions">
+    <a class="btn btn-ghost" href="/">← 回最新论文搜索</a>
+    <a class="btn btn-ghost" href="/export/papers.csv?days={{ days_param }}{% if selected_journal %}&journal={{ selected_journal }}{% endif %}">导出 CSV</a>
+  </div>
+</section>
+
+<section class="filter-panel">
+  <form method="get" action="/analytics" class="filter-form">
+    <label class="field field-narrow">
+      <span>上线时间</span>
+      <select name="days">
+        <option value="7" {% if days_param == '7' %}selected{% endif %}>近 7 天</option>
+        <option value="30" {% if days_param == '30' %}selected{% endif %}>近 30 天</option>
+        <option value="90" {% if days_param == '90' %}selected{% endif %}>近 90 天</option>
+        <option value="365" {% if days_param == '365' %}selected{% endif %}>近一年</option>
+        <option value="all" {% if days_param == 'all' %}selected{% endif %}>全部已回溯</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>期刊</span>
+      <select name="journal">
+        <option value="">全部期刊（{{ data.total_journals if not selected_journal and not selected_field else '24' }}）</option>
+        {% for j in journals %}<option value="{{ j.code }}" {% if selected_journal == j.code %}selected{% endif %}>{{ j.short_name }} · {{ j.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">
+      <span>领域</span>
+      <select name="field">
+        <option value="">全部领域</option>
+        {% for f in fields %}<option value="{{ f }}" {% if selected_field == f %}selected{% endif %}>{{ f }}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">更新统计</button>
+      {% if selected_journal or selected_field or days_param != '90' %}<a class="btn btn-ghost" href="/analytics">清除</a>{% endif %}
+    </div>
+  </form>
+  <div class="result-line">
+    <span>{% if data.date_min %}数据范围 {{ data.date_min }} 至 {{ data.date_max }} · {% endif %}共 <strong>{{ data.total_papers }}</strong> 篇论文 · {{ data.total_authors }} 位作者{% if selected_journal or selected_field %} · 已筛选{% endif %}</span>
+    <span>数据为当前已入库的 90 天回溯样本 · 实时更新</span>
+  </div>
+</section>
+
+{% if data.total_papers == 0 %}
+<div class="empty-state">
+  <div class="empty-mark" aria-hidden="true">◇</div>
+  <h3>当前筛选范围没有论文数据</h3>
+  <p>放宽时间范围、切换期刊或领域，或者先去<a href="/status">运行状态</a>抓取最新数据。</p>
+</div>
+{% else %}
+
+<section class="stat-grid">
+  <div class="stat-card stat-card-accent">
+    <div class="stat-label">研究论文</div>
+    <div class="stat-value">{{ data.total_papers }}</div>
+    <div class="stat-foot">{{ data.total_journals }} 本期刊 · 平均 {{ data.avg_authors }} 位作者/篇</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">参与作者</div>
+    <div class="stat-value">{{ data.total_authors }}</div>
+    <div class="stat-foot">按作者显示名去重（未做跨拼写消歧）</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">机构信息覆盖率</div>
+    <div class="stat-value">{{ data.affiliation_coverage }}<small>%</small></div>
+    <div class="stat-foot">元数据中带机构信息的作者比例</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">合作作者对</div>
+    <div class="stat-value">{{ data.collaboration_pairs }}</div>
+    <div class="stat-foot">同篇论文的作者两两配对</div>
+  </div>
+</section>
+
+<section class="insight-grid">
+  <article class="insight-card insight-span-2">
+    <div class="insight-head"><div><div class="section-kicker">PUBLICATION TREND</div><h2>上线趋势</h2></div><span class="panel-hint">按 online-first 日期 · 篇/月</span></div>
+    {% if data.by_month %}
+    <div class="trend-chart" role="img" aria-label="每月新上线论文数量柱状图">
+      {% for m in data.by_month %}
+      <div class="trend-col">
+        <div class="trend-count">{{ m.count }}</div>
+        <div class="trend-bar-track"><div class="trend-bar" style="height: {{ [m.pct, 3]|max }}%"></div></div>
+        <div class="trend-month">{{ m.month }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}<p class="muted">暂无日期数据</p>{% endif %}
+    <p class="insight-note">注：仅代表本工具已收录的公开元数据；最近月份可能尚未完整入库。</p>
+  </article>
+
+  <article class="insight-card">
+    <div class="insight-head"><div><div class="section-kicker">JOURNALS</div><h2>期刊发文量排名</h2></div><span class="panel-hint">共 {{ data.total_journals }} 本</span></div>
+    <ol class="rank-list">
+      {% for j in data.by_journal %}
+      <li class="rank-row">
+        <span class="rank-no">{{ loop.index }}</span>
+        <div class="rank-main">
+          <div class="rank-line"><a href="/?journal={{ j.code }}&days=all" class="rank-name"><span class="journal-badge tone-ops">{{ j.short_name }}</span> {{ j.name }}</a><span class="rank-count">{{ j.count }} 篇 <small>{{ j.share }}%</small></span></div>
+          <div class="rank-bar-track"><span style="width: {{ j.share }}%"></span></div>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </article>
+
+  <article class="insight-card">
+    <div class="insight-head"><div><div class="section-kicker">FIELDS</div><h2>领域分布</h2></div><span class="panel-hint">按期刊学科</span></div>
+    <div class="field-list">
+      {% for f in data.by_field %}
+      <div class="field-row">
+        <div class="field-line"><a href="/analytics?field={{ f.field|urlencode }}&days={{ days_param }}">{{ f.field }}</a><span>{{ f.count }} 篇 · {{ f.share }}%</span></div>
+        <div class="rank-bar-track"><span class="field-fill" style="width: {{ f.share }}%"></span></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="know-overview">
+      <div class="section-kicker" style="margin-bottom:8px">论文标题关键词</div>
+      {% if data.keywords %}
+      <div class="keyword-cloud">
+        {% for kw in data.keywords %}<span class="kw-item kw-c{{ loop.index0 % 5 }}" style="font-size: {{ kw.size_px }}px" title="{{ kw.count }} 次">{{ kw.term }}</span>{% endfor %}
+      </div>
+      {% else %}<p class="muted">标题词不足以生成词云。</p>{% endif %}
+      <p class="insight-note">来自当前筛选范围论文标题的词频；去掉常见停用词，双词短语优先。仅作主题概览，不代表严格的关键词分类。</p>
+    </div>
+  </article>
+</section>
+
+<section class="insight-grid insight-grid-2">
+  <article class="insight-card">
+    <div class="insight-head"><div><div class="section-kicker">TOP AUTHORS</div><h2>高产作者 Top 20</h2></div><span class="panel-hint">在筛选范围内发文量</span></div>
+    <div class="table-wrap">
+      <table class="data-table compact-table">
+        <thead><tr><th>#</th><th>作者</th><th class="num">论文</th><th>占范围</th></tr></thead>
+        <tbody>
+          {% for a in data.top_authors %}
+          <tr>
+            <td class="num">{{ loop.index }}</td>
+            <td><a href="/?q={{ a.name|urlencode }}&days=all" class="rank-name">{{ a.name }}</a></td>
+            <td class="num">{{ a.count }}</td>
+            <td><div class="rank-bar-track inline-track"><span style="width: {{ a.share }}%"></span></div><small class="muted">{{ a.share }}%</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="insight-note">同名作者可能存在合并/拆分误差；当前按通讯可见的显示名去重，点击姓名可搜索其全部已入库论文。</p>
+  </article>
+
+  <article class="insight-card">
+    <div class="insight-head"><div><div class="section-kicker">TOP INSTITUTIONS</div><h2>机构发文量 Top 15</h2></div><span class="panel-hint">按作者机构文本（Crossref）</span></div>
+    {% if data.top_affiliations %}
+    <div class="table-wrap">
+      <table class="data-table compact-table">
+        <thead><tr><th>#</th><th>机构</th><th class="num">论文</th></tr></thead>
+        <tbody>
+          {% for aff in data.top_affiliations %}
+          <tr>
+            <td class="num">{{ loop.index }}</td>
+            <td><a href="/?q={{ aff.name|urlencode }}&days=all" class="rank-name">{{ aff.name }}</a></td>
+            <td class="num">{{ aff.count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="insight-note">机构来自公开元数据中的作者 affiliation 文本，仅做字符串聚合；存在拼写差异、多机构并列、缺失（覆盖率 {{ data.affiliation_coverage }}%）等误差。</p>
+    {% else %}
+    <p class="muted">当前筛选范围内的公开元数据没有机构信息。</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="insight-card network-card">
+  <div class="insight-head"><div><div class="section-kicker">CO-AUTHORSHIP NETWORK</div><h2>作者合作网络</h2></div><span class="panel-hint">取发文量前 18 位作者 · 同篇论文即连边</span></div>
+  {% if data.network.nodes %}
+  <div class="network-layout">
+    <div class="network-canvas">
+      <svg viewBox="0 0 100 100" role="img" aria-label="高产作者合作关系图">
+        <circle cx="50" cy="50" r="46" fill="none" stroke="#ded7c8" stroke-width="0.35" stroke-dasharray="1.5 2"></circle>
+        {% for e in data.network.edges %}
+        <line x1="{{ e.x1 }}" y1="{{ e.y1 }}" x2="{{ e.x2 }}" y2="{{ e.y2 }}" stroke="#0e766f" stroke-opacity="{{ e.opacity }}" stroke-width="{{ e.width }}"></line>
+        {% endfor %}
+        {% for n in data.network.nodes %}
+        <g>
+          <circle cx="{{ n.x }}" cy="{{ n.y }}" r="{{ n.r }}" fill="#0e766f" fill-opacity="0.9" stroke="#fffdf8" stroke-width="0.6"><title>{{ n.name }} · {{ n.count }} 篇</title></circle>
+          <text x="{{ n.x }}" y="{{ n.y }}" text-anchor="middle" dominant-baseline="central" font-size="{{ [n.r * 1.15, 3.4]|max }}" font-weight="700" fill="#fffdf8">{{ n.index }}</text>
+        </g>
+        {% endfor %}
+      </svg>
+    </div>
+    <div class="network-legend">
+      <div class="legend-title">节点索引（圆越大 = 筛选范围内发文越多）</div>
+      <ol class="network-node-list">
+        {% for n in data.network.nodes %}<li><span class="node-dot">{{ n.index }}</span><a href="/?q={{ n.name|urlencode }}&days=all">{{ n.name }}</a><small>{{ n.count }} 篇</small></li>{% endfor %}
+      </ol>
+      <p class="insight-note">合作仅基于当前已入库论文的合著关系（共 {{ data.collaboration_pairs }} 对作者），未区分跨机构/跨国合作；同名作者未消歧。{% if data.network.edges|length == 0 %}当前范围内前 18 位作者之间暂无可视化连边。{% endif %}</p>
+    </div>
+  </div>
+  {% else %}<p class="muted">暂无作者数据。</p>{% endif %}
+</section>
+
+<section class="source-notes" style="margin-top:22px">
+  <h2>统计口径与边界</h2>
+  <div class="source-grid">
+    <div><strong>数据范围</strong><p>只统计已入库研究型论文（排除勘误、社评、书评等）；online 日期为 approximate 的 JFE/JAE 记录也计入。<a href="/?days=all">查看原始论文列表 →</a></p></div>
+    <div><strong>作者与机构</strong><p>作者按显示名聚合，尚无 ORCID/OpenAlex 作者 ID 消歧；机构为 affiliation 文本聚合，跨机构并列可能被重复计数为不同条目。</p></div>
+    <div><strong>排名含义</strong><p>排名只反映当前回溯窗口内的发文数量，不代表学术质量、影响力或长期表现；样本量较小时请谨慎解读。</p></div>
+    <div><strong>未包含</strong><p>引用/高被引分析需要额外引用数据快照，尚未纳入；国家/地区地图需要机构地理编码，暂未提供。</p></div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

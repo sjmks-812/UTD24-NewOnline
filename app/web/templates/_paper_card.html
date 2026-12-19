@@ -1,0 +1,89 @@
+{% set is_read = paper.user_state and paper.user_state.read_at %}
+{% set is_saved = paper.user_state and paper.user_state.saved_at %}
+{% set rels = paper.relevance_rows | active_relevance %}
+<article class="paper-card{% if is_read %} is-read{% endif %}">
+  <div class="paper-topline">
+    <span class="journal-badge tone-{{ paper.journal.field | field_tone }}">{{ paper.journal.short_name }}</span>
+    <span class="journal-name">{{ paper.journal.name }}</span>
+    <span class="meta-sep">·</span>
+    <span class="online-date">{{ paper.online_date | fmt_date }}{% if paper.online_date_precision == 'approx' %}<span class="tag tag-approx" title="该日期为近似上线日期，依据 Crossref 登记日期，可能与正式 online 日期略有差异">约</span>{% endif %}</span>
+    {% if not paper.is_research %}<span class="tag tag-muted">非研究条目</span>{% endif %}
+    {% if not paper.has_abstract %}<span class="tag tag-warn">摘要待补全</span>{% endif %}
+    {% if is_read %}<span class="tag tag-read">已读</span>{% endif %}
+    {% if is_saved %}<span class="tag tag-saved">★ 已收藏</span>{% endif %}
+  </div>
+  <h2 class="paper-title"><a href="/papers/{{ paper.id }}">{{ paper.title }}</a></h2>
+  <p class="byline">
+    {% if paper.authors %}
+      {% for author in paper.authors[:5] %}{{ author.display_name }}{% if not loop.last %}, {% endif %}{% endfor %}{% if paper.authors|length > 5 %} <span class="et-al">et al.</span>{% endif %}
+    {% else %}
+      <span class="muted">作者信息暂缺</span>
+    {% endif %}
+  </p>
+
+  {% if paper.quick_read %}
+  <div class="ai-quick">
+    <div class="ai-quick-head">
+      <span class="ai-mark">AI 速判</span>
+      {% if paper.quick_read.input_quality == 'title_only' %}<span class="tag tag-warn">仅标题，仅供参考</span>{% endif %}
+    </div>
+    <p class="ai-tldr">{{ paper.quick_read.tldr_zh }}</p>
+    {% if paper.quick_read.tags_json or paper.quick_read.method_tags_json %}
+    <div class="chip-row">
+      {% for tag in paper.quick_read.tags_json or [] %}<span class="chip chip-topic">{{ tag }}</span>{% endfor %}
+      {% for tag in paper.quick_read.method_tags_json or [] %}<span class="chip chip-method">{{ tag }}</span>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if rels %}
+  <div class="relevance-strip">
+    <div class="relevance-pills">
+      {% for row in rels %}
+      <span class="relevance-pill score-{{ row.label }}" title="相关度 {{ row.score }} / 100">
+        <span class="rel-topic">{{ row.topic.name }}</span>
+        <strong>{{ row.score }}</strong>
+      </span>
+      {% endfor %}
+    </div>
+    <details class="reason-details">
+      <summary>为什么相关？</summary>
+      <ul>
+        {% for row in rels %}
+        <li><strong>{{ row.topic.name }} · {{ row.score }} 分</strong>：{{ row.reason }}</li>
+        {% endfor %}
+      </ul>
+    </details>
+  </div>
+  {% endif %}
+
+  <p class="abstract-snippet">
+    {% if paper.abstract %}
+      {{ paper.abstract[:320] }}{% if paper.abstract|length > 320 %}…{% endif %}
+    {% else %}
+      <span class="abstract-missing">摘要尚未获取成功。系统会通过 OpenAlex 继续补全；也可点击下方链接查看出版社原文。</span>
+    {% endif %}
+  </p>
+  <div class="paper-footer">
+    <a class="read-link" href="/papers/{{ paper.id }}">查看详情 <span aria-hidden="true">→</span></a>
+    {% if paper.url %}<a class="external-link" href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">DOI / 原文 <span aria-hidden="true">↗</span></a>{% endif %}
+    <span class="paper-actions">
+      <form method="post" action="/papers/{{ paper.id }}/read" class="inline-action">
+        <input type="hidden" name="is_read" value="{{ 0 if is_read else 1 }}">
+        <input type="hidden" name="next_url" value="{{ here if here is defined else '/' }}">
+        <button type="submit" class="ghost-btn">{% if is_read %}标为未读{% else %}标为已读{% endif %}</button>
+      </form>
+      <form method="post" action="/papers/{{ paper.id }}/save" class="inline-action">
+        <input type="hidden" name="is_saved" value="{{ 0 if is_saved else 1 }}">
+        <input type="hidden" name="next_url" value="{{ here if here is defined else '/' }}">
+        <button type="submit" class="ghost-btn star-btn" title="收藏 / 取消收藏">{% if is_saved %}★ 取消收藏{% else %}☆ 收藏{% endif %}</button>
+      </form>
+    </span>
+    {% if paper.online_date_source == 'crossref:created' %}
+      <span class="source-note" title="Elsevier 的 Crossref 记录不提供 published-online，当前用登记日期近似，正式上线日期可能略早">日期为近似值</span>
+    {% elif paper.online_date_source == 'sciencedirect:rss' %}
+      <span class="source-note">日期来自 ScienceDirect RSS</span>
+    {% endif %}
+  </div>
+</article>

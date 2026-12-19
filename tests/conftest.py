@@ -12,7 +12,9 @@ from app.main import create_app
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     return Settings(
+        _env_file=None,  # never inherit the developer's real .env (API key / SMTP credentials)
         data_dir=tmp_path / "data",
+        env_file_path=tmp_path / ".env",
         enable_scheduler=False,
         enable_worker=False,
         auto_backfill_on_empty=False,

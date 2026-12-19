@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.timeutil import local_now, local_today
+from app.digest.models import Digest
+from app.digest.service import latest_completed_week
 from app.jobs.queue import JobQueue
 from app.papers.models import Paper
 
@@ -48,6 +50,45 @@ def enqueue_immediate_daily(settings: Settings, queue: JobQueue) -> tuple[Any, b
         priority=30,
         max_attempts=3,
     )
+
+
+def enqueue_weekly_digest(
+    settings: Settings,
+    queue: JobQueue,
+    *,
+    week_start: date | None = None,
+    week_end: date | None = None,
+    force: bool = False,
+) -> tuple[Any, bool]:
+    if week_start is None or week_end is None:
+        week_start, week_end = latest_completed_week(local_today(settings.timezone))
+    key = f"weekly_digest:{week_start.isoformat()}"
+    if force:
+        key = f"{key}:force:{local_now(settings.timezone).strftime('%Y%m%d%H%M%S')}"
+    return queue.enqueue(
+        "weekly_digest",
+        {"week_start": week_start.isoformat(), "week_end": week_end.isoformat()},
+        idempotency_key=key,
+        priority=15,
+        max_attempts=2,
+    )
+
+
+def ensure_weekly_digest_catchup(
+    settings: Settings, queue: JobQueue, session_factory: sessionmaker[Session]
+) -> list[dict[str, Any]]:
+    """On startup, queue the most recent completed week if it was never generated."""
+    if not settings.digest_enabled:
+        return []
+    week_start, week_end = latest_completed_week(local_today(settings.timezone))
+    with session_factory() as session:
+        if session.scalar(select(Digest.id).where(Digest.week_start == week_start)) is not None:
+            return []
+    job, created = enqueue_weekly_digest(settings, queue, week_start=week_start, week_end=week_end)
+    if created:
+        logger.info("Startup: queued weekly digest for %s..%s job #%s", week_start, week_end, job.id)
+        return [{"action": "weekly_digest_catchup", "job_id": job.id, "created": True}]
+    return []
 
 
 def ensure_startup_jobs(

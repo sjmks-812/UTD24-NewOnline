@@ -1,0 +1,22 @@
+UTD24 RADAR · WEEKLY DIGEST
+{{ s.week_start }} 至 {{ s.week_end }} · 共 {{ s.total_papers }} 篇达标
+============================================================
+以下论文按主题相关度达到你设定的推送阈值。AI 速判仅基于标题与摘要，仅供参考，请以原文为准。
+同一篇论文只归入得分最高的主题。
+{% for topic in s.topics %}
+
+【{{ topic.name }}】{{ topic.papers|length }} 篇 · 阈值 ≥ {{ topic.threshold }}
+------------------------------------------------------------
+{% for p in topic.papers %}
+{{ loop.index }}. {{ p.title }}
+   {{ p.journal_short }} · {{ p.online_date }} · 相关度 {{ p.score }} 分
+   作者：{{ p.authors|join(', ') }}
+{% if p.tldr %}   TL;DR：{{ p.tldr }}
+{% endif %}   相关理由：{{ p.reason }}
+{% if p.url %}   原文：{{ p.url }}
+{% endif %}   本地详情：{{ base_url }}/papers/{{ p.id }}
+{% endfor %}{% endfor %}
+
+------------------------------------------------------------
+数据来自 Crossref、OpenAlex 与出版社公开 RSS；AI 速评不作为学术评价。
+本地控制台：{{ base_url }}
