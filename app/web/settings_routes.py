@@ -17,7 +17,145 @@ from app.web.routes import _base_context, _fmt_local, templates
 router = APIRouter(include_in_schema=False)
 
 SECRET_FIELDS = {"llm_api_key", "email_smtp_password"}
+CHECKBOX_FIELDS = {"ai_auto_enabled", "llm_thinking_enabled", "digest_enabled"}
+ADVANCED_LLM_FIELDS = {
+    "llm_input_price_per_million_cny",
+    "llm_output_price_per_million_cny",
+    "llm_thinking_enabled",
+}
 DAY_CHOICES = [("mon", "周一"), ("tue", "周二"), ("wed", "周三"), ("thu", "周四"), ("fri", "周五"), ("sat", "周六"), ("sun", "周日")]
+
+# Quick-fill presets for the AI card. They only fill editable form fields
+# (base URL, model, prices); any other OpenAI-compatible endpoint can be typed
+# in directly via "自定义". Prices are reference values and may change.
+LLM_PROVIDER_PRESETS: tuple[dict[str, Any], ...] = (
+    {
+        "key": "deepseek",
+        "label": "DeepSeek 官方",
+        "base_url": "https://api.deepseek.com",
+        "model": "deepseek-flash",
+        "input_price": "2.16",
+        "output_price": "8.64",
+        "thinking": True,
+    },
+    {
+        "key": "openai",
+        "label": "OpenAI 官方",
+        "base_url": "https://api.openai.com/v1",
+        "model": "gpt-4o-mini",
+        "input_price": "1.08",
+        "output_price": "4.32",
+        "thinking": False,
+    },
+    {
+        "key": "qwen",
+        "label": "通义千问（阿里云百炼）",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "model": "qwen-plus",
+        "input_price": "0.8",
+        "output_price": "2",
+        "thinking": False,
+    },
+    {
+        "key": "kimi",
+        "label": "月之暗面 Kimi",
+        "base_url": "https://api.moonshot.cn/v1",
+        "model": "moonshot-v1-8k",
+        "input_price": "2",
+        "output_price": "10",
+        "thinking": False,
+    },
+    {
+        "key": "siliconflow",
+        "label": "硅基流动 SiliconFlow",
+        "base_url": "https://api.siliconflow.cn/v1",
+        "model": "deepseek-ai/DeepSeek-V3",
+        "input_price": "2",
+        "output_price": "8",
+        "thinking": False,
+    },
+    {
+        "key": "openrouter",
+        "label": "OpenRouter",
+        "base_url": "https://openrouter.ai/api/v1",
+        "model": "openai/gpt-4o-mini",
+        "input_price": "1.08",
+        "output_price": "4.32",
+        "thinking": False,
+    },
+    {
+        "key": "ollama",
+        "label": "本地 Ollama（OpenAI 兼容）",
+        "base_url": "http://localhost:11434/v1",
+        "model": "qwen2.5:7b",
+        "input_price": "0",
+        "output_price": "0",
+        "thinking": False,
+    },
+    {
+        "key": "custom",
+        "label": "自定义（OpenAI 兼容）",
+        "base_url": "",
+        "model": "",
+        "input_price": "",
+        "output_price": "",
+        "thinking": False,
+    },
+)
+
+
+def _detect_llm_preset(base_url: str) -> str:
+    """Match a saved base URL to a quick-fill preset; unknown endpoints are custom."""
+    raw = (base_url or "").strip()
+    if not raw:
+        return "custom"
+    try:
+        parts = urlsplit(raw if "://" in raw else "//" + raw)
+    except ValueError:
+        return "custom"
+    host = (parts.hostname or "").lower()
+    candidate = raw.rstrip("/").lower()
+    for preset in LLM_PROVIDER_PRESETS:
+        preset_base = str(preset["base_url"]).strip().rstrip("/").lower()
+        if not preset_base:
+            continue
+        preset_host = (urlsplit(preset_base).hostname or "").lower()
+        if candidate == preset_base or (host and host == preset_host):
+            return str(preset["key"])
+    return "custom"
+
+
+# Each editable card owns one group of settings. A form only ever submits (and the
+# server only ever applies) the fields belonging to its own group.
+SETTING_GROUPS: dict[str, tuple[str, ...]] = {
+    "llm": (
+        "llm_api_key",
+        "llm_monthly_budget_cny",
+        "ai_auto_enabled",
+        "llm_model",
+        "llm_base_url",
+        "llm_input_price_per_million_cny",
+        "llm_output_price_per_million_cny",
+        "llm_thinking_enabled",
+    ),
+    "email": (
+        "email_smtp_host",
+        "email_smtp_port",
+        "email_smtp_security",
+        "email_smtp_username",
+        "email_smtp_password",
+        "email_from",
+        "email_to",
+        "digest_enabled",
+        "weekly_digest_day",
+        "weekly_digest_hour",
+        "weekly_digest_minute",
+    ),
+    "schedule": ("daily_ingest_hour", "daily_ingest_minute"),
+}
+FIELD_GROUP: dict[str, str] = {
+    field: section for section, fields in SETTING_GROUPS.items() for field in fields
+}
 
 
 def _rt(request: Request) -> Runtime:
@@ -39,8 +177,65 @@ def _with_notice(url: str, notice: str, **extra: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
-def _validate_updates(updates: dict[str, str]) -> list[str]:
-    errors: list[str] = []
+def _truthy(raw: Any) -> bool:
+    return str(raw).strip().lower() in {"1", "true", "yes", "on", "enabled"}
+
+
+def _resolve_section(form: Any, present_fields: list[str]) -> str:
+    """Pick the card being saved: explicit hidden section, else infer from keys.
+
+    Returns "" when nothing groupable was submitted and "all" for a legacy
+    single-form POST that spans several groups (kept for backwards compatibility).
+    """
+    explicit = str(form.get("section") or "").strip().lower()
+    if explicit in SETTING_GROUPS:
+        return explicit
+    groups = {FIELD_GROUP[field] for field in present_fields if field in FIELD_GROUP}
+    if len(groups) == 1:
+        return next(iter(groups))
+    if len(groups) > 1:
+        return "all"
+    return ""
+
+
+def _saved_redirect(next_url: str, section: str | None) -> str:
+    """Keep next_url semantics; only /settings gets the section query + anchor."""
+    parts = urlsplit(next_url)
+    if parts.path == "/settings":
+        base = urlunsplit(("", "", "/settings", parts.query, ""))
+        url = _with_notice(base, "saved", section=section or "")
+        return f"{url}#{section}" if section else url
+    return _with_notice(next_url, "saved")
+
+
+def _email_redirect(notice: str, reason: str | None = None) -> str:
+    url = _with_notice("/settings", notice, reason=reason or "", section="email")
+    return f"{url}#email"
+
+
+def _display_values(settings: Any, submitted: dict[str, str] | None = None) -> dict[str, Any]:
+    """Values rendered back into the forms; failed saves keep the user's input."""
+    values: dict[str, Any] = {}
+    for field in sorted(EDITABLE_SETTINGS):
+        current = getattr(settings, field)
+        if submitted is not None and field in submitted:
+            raw = submitted[field]
+            if field in SECRET_FIELDS:
+                values[field] = ""  # secrets are never echoed back, even after an error
+            elif field in CHECKBOX_FIELDS:
+                values[field] = _truthy(raw)
+            else:
+                values[field] = raw
+        elif field in SECRET_FIELDS:
+            values[field] = ""  # keep secrets out of the render context entirely
+        else:
+            values[field] = current
+    return values
+
+
+def _validate_updates(updates: dict[str, str]) -> list[tuple[str, str]]:
+    """Return (field, message) errors so each message lands in its own card."""
+    errors: list[tuple[str, str]] = []
     if "email_smtp_host" in updates:
         host = str(updates["email_smtp_host"]).strip().lower()
         if host and (
@@ -50,42 +245,57 @@ def _validate_updates(updates: dict[str, str]) -> list[str]:
             or host in {"qq.com", "163.com", "126.com", "gmail.com", "outlook.com", "hotmail.com", "sina.com"}
         ):
             errors.append(
-                "SMTP 主机要填邮件服务器地址（QQ 邮箱为 smtp.qq.com），不是邮箱账号本身；"
-                "邮箱账号填在“SMTP 用户名”"
+                (
+                    "email_smtp_host",
+                    "SMTP 主机要填邮件服务器地址（QQ 邮箱为 smtp.qq.com），不是邮箱账号本身；"
+                    "邮箱账号填在“SMTP 用户名”",
+                )
             )
     if "llm_model" in updates and not str(updates["llm_model"]).strip():
-        errors.append("模型名称不能为空（默认可用 deepseek-flash）")
-    if "llm_base_url" in updates and not str(updates["llm_base_url"]).startswith(("http://", "https://")):
-        errors.append("LLM Base URL 需要以 http:// 或 https:// 开头")
-    try:
-        if "llm_monthly_budget_cny" in updates and float(updates["llm_monthly_budget_cny"]) < 0:
-            errors.append("月度预算不能为负")
-        for field in ("llm_input_price_per_million_cny", "llm_output_price_per_million_cny"):
-            if field in updates and float(updates[field]) < 0:
-                errors.append("模型单价不能为负")
-        if "email_smtp_port" in updates:
+        errors.append(("llm_model", "模型名称不能为空，请填写服务商提供的模型 ID（如 deepseek-flash、gpt-4o-mini）"))
+    if "llm_base_url" in updates and not str(updates["llm_base_url"]).strip().startswith(("http://", "https://")):
+        errors.append(("llm_base_url", "模型 API 地址（Base URL）需要以 http:// 或 https:// 开头"))
+    for field in ("llm_monthly_budget_cny", "llm_input_price_per_million_cny", "llm_output_price_per_million_cny"):
+        if field not in updates:
+            continue
+        try:
+            value = float(updates[field])
+        except (TypeError, ValueError):
+            errors.append((field, "数字字段格式不正确"))
+            continue
+        if value < 0:
+            errors.append((field, "月度预算不能为负" if field == "llm_monthly_budget_cny" else "模型单价不能为负"))
+    if "email_smtp_port" in updates:
+        try:
             port = int(updates["email_smtp_port"])
             if not 1 <= port <= 65535:
-                errors.append("SMTP 端口需在 1–65535 之间")
-        if "daily_ingest_hour" in updates and not 0 <= int(updates["daily_ingest_hour"]) <= 23:
-            errors.append("每日抓取小时需在 0–23 之间")
-        if "daily_ingest_minute" in updates and not 0 <= int(updates["daily_ingest_minute"]) <= 59:
-            errors.append("每日抓取分钟需在 0–59 之间")
-        if "weekly_digest_hour" in updates and not 0 <= int(updates["weekly_digest_hour"]) <= 23:
-            errors.append("周报小时需在 0–23 之间")
-        if "weekly_digest_minute" in updates and not 0 <= int(updates["weekly_digest_minute"]) <= 59:
-            errors.append("周报分钟需在 0–59 之间")
-    except ValueError:
-        errors.append("数字字段格式不正确")
+                errors.append(("email_smtp_port", "SMTP 端口需在 1–65535 之间"))
+        except (TypeError, ValueError):
+            errors.append(("email_smtp_port", "数字字段格式不正确"))
+    for field, label, low, high in (
+        ("daily_ingest_hour", "每日抓取小时", 0, 23),
+        ("daily_ingest_minute", "每日抓取分钟", 0, 59),
+        ("weekly_digest_hour", "周报小时", 0, 23),
+        ("weekly_digest_minute", "周报分钟", 0, 59),
+    ):
+        if field not in updates:
+            continue
+        try:
+            value = int(updates[field])
+        except (TypeError, ValueError):
+            errors.append((field, "数字字段格式不正确"))
+            continue
+        if not low <= value <= high:
+            errors.append((field, f"{label}需在 {low}–{high} 之间"))
     if "weekly_digest_day" in updates and updates["weekly_digest_day"] not in {d[0] for d in DAY_CHOICES}:
-        errors.append("周报星期取值不正确")
+        errors.append(("weekly_digest_day", "周报星期取值不正确"))
     if "email_smtp_security" in updates and updates["email_smtp_security"] not in {"ssl", "starttls", "none"}:
-        errors.append("SMTP 安全方式取值不正确")
+        errors.append(("email_smtp_security", "SMTP 安全方式取值不正确"))
     return errors
 
 
 NOTICE_TEXT = {
-    "saved": ("ok", "设置已保存", "修改已写入本地 .env 并立即应用到当前进程；定时任务时间已尝试热更新。"),
+    "saved": ("ok", "设置已保存", "修改已在本机生效，无需重启；相关定时任务会自动同步。"),
     "email_ok": ("ok", "测试邮件已发送", "请检查收件箱（也留意垃圾邮件）。"),
     "email_fail": ("warn", "测试邮件发送失败", "请检查 SMTP 主机、端口、安全方式、账号授权码与收件人。"),
     "digest_queued": ("ok", "周报任务已入队", "后台会生成并尝试发送；可在下方“周报”查看结果。"),
@@ -94,14 +304,29 @@ NOTICE_TEXT = {
 }
 
 
-def _settings_context(request: Request, rt: Runtime, *, error: str | None = None) -> dict[str, Any]:
+def _settings_context(
+    request: Request,
+    rt: Runtime,
+    *,
+    errors_by_section: dict[str, list[str]] | None = None,
+    submitted: dict[str, str] | None = None,
+    submitted_secrets: set[str] | None = None,
+    next_url: str | None = None,
+    open_advanced: bool = False,
+) -> dict[str, Any]:
     notice = request.query_params.get("notice") or ""
     reason = request.query_params.get("reason") or ""
+    section_param = (request.query_params.get("section") or "").strip().lower()
+    notice_section = section_param if section_param in SETTING_GROUPS else ""
     notice_data = NOTICE_TEXT.get(notice)
     if notice == "email_fail" and reason:
         notice_data = ("warn", "测试邮件发送失败", reason[:500])
     if notice == "resend_failed" and reason:
         notice_data = ("warn", "周报重发失败", reason[:500])
+    errors = errors_by_section or {}
+    error_text = "；".join(message for messages in errors.values() for message in messages) or None
+    form_values = _display_values(rt.settings, submitted)
+    preset_key = _detect_llm_preset(str(form_values.get("llm_base_url") or ""))
     context = _base_context(request, rt, active_nav="settings")
     context.update(
         {
@@ -113,10 +338,17 @@ def _settings_context(request: Request, rt: Runtime, *, error: str | None = None
             "day_choices": DAY_CHOICES,
             "notice_data": notice_data,
             "notice_code": notice,
-            "error": error,
-            "next_url": _safe_next(request.query_params.get("next_url") or "/settings"),
-            "data_dir": str(rt.settings.data_dir),
-            "env_path": str(rt.settings.env_file_path),
+            "notice_section": notice_section,
+            # Kept for backwards compatibility; the template renders errors inside their card.
+            "error": error_text,
+            "errors_by_section": errors,
+            "form_values": form_values,
+            "llm_presets": LLM_PROVIDER_PRESETS,
+            "llm_preset_key": preset_key,
+            "llm_thinking_supported": preset_key == "deepseek",
+            "submitted_secrets": submitted_secrets or set(),
+            "open_advanced": open_advanced,
+            "next_url": next_url or _safe_next(request.query_params.get("next_url") or "/settings"),
         }
     )
     return context
@@ -133,29 +365,63 @@ async def settings_save(request: Request) -> Any:
     rt = _rt(request)
     form = await request.form()
     next_url = _safe_next(str(form.get("next_url") or "/settings"), "/settings")
-    updates: dict[str, str] = {}
+    present: dict[str, str] = {}
     for field in sorted(EDITABLE_SETTINGS):
         if field not in form:
             continue
         values = form.getlist(field)
         raw = values[-1] if values else ""
-        raw_str = str(raw).strip() if field not in SECRET_FIELDS else str(raw).strip()
+        present[field] = str(raw).strip()
+
+    section = _resolve_section(form, list(present))
+    if section == "all":
+        # Old single-form POST without a section: keep the historical all-fields behaviour.
+        allowed_fields = set(FIELD_GROUP)
+    elif section in SETTING_GROUPS:
+        # New split forms: only the selected card's fields are ever applied.
+        allowed_fields = set(SETTING_GROUPS[section])
+    else:
+        allowed_fields = set()
+
+    updates: dict[str, str] = {}
+    for field in sorted(EDITABLE_SETTINGS):
+        if field not in present or field not in allowed_fields:
+            continue
+        raw_str = present[field]
         if field in SECRET_FIELDS and not raw_str:
             continue  # blank secret input means "keep existing"
         updates[field] = raw_str
-    errors = _validate_updates(updates)
-    if errors:
+
+    errors_by_section: dict[str, list[str]] = {}
+    error_fields: list[str] = []
+    for field, message in _validate_updates(updates):
+        group = FIELD_GROUP.get(field, section if section in SETTING_GROUPS else "llm")
+        bucket = errors_by_section.setdefault(group, [])
+        if message not in bucket:
+            bucket.append(message)
+        error_fields.append(field)
+
+    if not errors_by_section:
+        try:
+            save_settings(rt.settings, updates)
+        except Exception as exc:
+            group = section if section in SETTING_GROUPS else "llm"
+            errors_by_section[group] = [f"{type(exc).__name__}: {exc}"]
+
+    if errors_by_section:
+        submitted_secrets = {field for field in SECRET_FIELDS if present.get(field)}
         return templates.TemplateResponse(
-            request, "settings.html",
-            _settings_context(request, rt, error="；".join(errors)),
-            status_code=422,
-        )
-    try:
-        save_settings(rt.settings, updates)
-    except Exception as exc:
-        return templates.TemplateResponse(
-            request, "settings.html",
-            _settings_context(request, rt, error=f"{type(exc).__name__}: {exc}"),
+            request,
+            "settings.html",
+            _settings_context(
+                request,
+                rt,
+                errors_by_section=errors_by_section,
+                submitted=present,
+                submitted_secrets=submitted_secrets,
+                next_url=next_url,
+                open_advanced=any(field in ADVANCED_LLM_FIELDS for field in error_fields),
+            ),
             status_code=422,
         )
     if rt.scheduler is not None:
@@ -163,12 +429,27 @@ async def settings_save(request: Request) -> Any:
             rt.scheduler.refresh()
         except Exception:
             pass
-    if rt.ai is not None and rt.ai.configured:
+
+    # Saving settings must never trigger AI evaluation implicitly; only explicit
+    # evaluation actions may enqueue work. The email "save & test" button is the
+    # only optional follow-up action here, and it only sends a test email.
+    after_save = str(form.get("after_save") or "save").strip().lower()
+    if section == "email" and after_save == "test":
+        if rt.digest is None:
+            return RedirectResponse(url=_email_redirect("email_fail", "邮件服务暂不可用，请稍后重试"), status_code=303)
         try:
-            rt.ai.enqueue_pending_quick_reviews(respect_auto=False)
-        except Exception:
-            pass
-    return RedirectResponse(url=_with_notice(next_url, "saved"), status_code=303)
+            result = rt.digest.send_test_email()
+        except Exception as exc:
+            return RedirectResponse(
+                url=_email_redirect("email_fail", f"{type(exc).__name__}: {exc}"),
+                status_code=303,
+            )
+        if result.ok:
+            return RedirectResponse(url=_email_redirect("email_ok"), status_code=303)
+        return RedirectResponse(url=_email_redirect("email_fail", result.error or "unknown"), status_code=303)
+
+    target_section = section if section in SETTING_GROUPS else None
+    return RedirectResponse(url=_saved_redirect(next_url, target_section), status_code=303)
 
 
 @router.post("/actions/email/test")
@@ -178,11 +459,8 @@ def action_email_test(request: Request) -> RedirectResponse:
         raise HTTPException(status_code=503, detail="Digest service unavailable")
     result = rt.digest.send_test_email()
     if result.ok:
-        return RedirectResponse(url="/settings?notice=email_ok#email", status_code=303)
-    return RedirectResponse(
-        url="/settings?" + urlencode({"notice": "email_fail", "reason": result.error or "unknown"}) + "#email",
-        status_code=303,
-    )
+        return RedirectResponse(url=_email_redirect("email_ok"), status_code=303)
+    return RedirectResponse(url=_email_redirect("email_fail", result.error or "unknown"), status_code=303)
 
 
 @router.post("/actions/digest/run")
@@ -263,8 +541,8 @@ def onboarding(request: Request) -> HTMLResponse:
         topics = rt.topics.list_topics(session) if rt.topics is not None else []
         active_topics = [t for t in topics if t.is_active]
     steps = [
-        {"key": "llm", "title": "配置 DeepSeek API Key", "done": rt.ai.configured if rt.ai else False,
-         "href": "/settings#llm", "desc": "用于列表速判与按需建模深读；没有 Key 时规则初筛、检索与统计仍可用。"},
+        {"key": "llm", "title": "配置模型 API Key（可选）", "done": rt.ai.configured if rt.ai else False,
+         "href": "/settings#llm", "desc": "用于列表速判与按需建模深读；默认 DeepSeek，也可在设置中切换其他 OpenAI 兼容服务。没有 Key 时规则初筛、检索与统计仍可用。"},
         {"key": "topic", "title": "创建候选主题", "done": bool(active_topics),
          "href": "/topics/new", "desc": "为每个候选方向写描述与关键词；选题期可以同时建多个主题。"},
         {"key": "email", "title": "配置每周邮件摘要（可选）", "done": rt.mailer.is_configured() if rt.mailer else False,

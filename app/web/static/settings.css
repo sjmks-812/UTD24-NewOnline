@@ -1,0 +1,319 @@
+/* ============ Settings: independent cards, per-card actions and local feedback ============ */
+
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-group-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.settings-group-form:target {
+  border-color: #a9cfc8;
+  box-shadow: 0 0 0 3px rgba(14, 118, 111, .08), var(--shadow-md);
+}
+
+.settings-group-form:focus-within {
+  border-color: #b9d5cf;
+}
+
+.settings-group-form .settings-card-head {
+  margin-bottom: 0;
+}
+
+.settings-group-form .settings-desc {
+  margin-bottom: 16px;
+}
+
+.settings-inline-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: -4px 0 16px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #cfe2dd;
+  background: rgba(240, 248, 246, .72);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.settings-inline-note strong {
+  flex: none;
+  color: var(--accent-deep);
+}
+
+.settings-inline-note span {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.settings-group-form .form-group select {
+  min-height: 40px;
+}
+
+.settings-group-form .form-group .helper {
+  max-width: 46em;
+}
+
+.settings-group-form .checkbox-field {
+  align-items: flex-start;
+  padding-top: 4px;
+  line-height: 1.65;
+}
+
+.settings-group-form .checkbox-field input[type="checkbox"] {
+  flex: none;
+  margin-top: 4px;
+}
+
+/* Keep "day : hour : minute" on one compact row; the generic form-group
+   input rule in app.css otherwise stretches number fields to 100%. */
+.settings-group-form .time-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.settings-group-form .time-fields select { width: auto; min-width: 96px; flex: 0 0 auto; }
+.settings-group-form .time-fields input[type="number"] { width: 76px; flex: 0 0 76px; text-align: center; padding: 9px 8px; }
+
+/* Local notices: inline success / warning / validation errors inside each card */
+.settings-global-notice {
+  margin-bottom: 16px;
+}
+
+.settings-inline-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.settings-inline-notice strong {
+  flex: none;
+  font-weight: 700;
+}
+
+.settings-inline-notice > span {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-inline-notice.notice-ok {
+  border: 1px solid #bcdcc9;
+  border-left: 4px solid var(--ok);
+  background: linear-gradient(135deg, #f4fbf7, #f1f9f4);
+  color: #205a42;
+}
+
+.settings-inline-notice.notice-warn {
+  border: 1px solid #edd3b1;
+  border-left: 4px solid var(--amber);
+  background: linear-gradient(135deg, #fffaf0, #fdf6e9);
+  color: #73451d;
+}
+
+.settings-notice-hint {
+  flex-basis: 100% !important;
+  color: #8a5a35;
+  font-size: 12.5px;
+}
+
+.settings-inline-notice.settings-inline-error {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 16px;
+  border: 1px solid #e4bdb6;
+  border-left: 4px solid var(--danger);
+  background: linear-gradient(135deg, #fdf5f2, var(--danger-soft));
+  color: #7e2f27;
+}
+
+.settings-inline-error strong {
+  font-size: 13.5px;
+}
+
+.settings-error-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding-left: 1.25em;
+  font-size: 13px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.settings-error-list li::marker {
+  color: var(--danger);
+}
+
+/* Action bar at the bottom of every editable card */
+.settings-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line);
+}
+
+.settings-action-note {
+  flex: 1 1 280px;
+  max-width: 58em;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.settings-action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings-card-actions .btn {
+  flex: none;
+  min-height: 40px;
+  white-space: nowrap;
+  transition: transform .12s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.settings-card-actions .btn-primary {
+  background: linear-gradient(135deg, #0e766f 0%, #0b625d 100%);
+  box-shadow: 0 6px 16px rgba(14, 118, 111, .2);
+}
+
+.settings-card-actions .btn-primary:hover {
+  background: linear-gradient(135deg, #0b6a64 0%, #084f4b 100%);
+  box-shadow: 0 7px 18px rgba(14, 118, 111, .25);
+}
+
+.settings-card-actions .btn-secondary {
+  background: var(--ink);
+}
+
+.settings-card-actions .btn-secondary:hover {
+  background: #243f45;
+}
+
+.settings-card-actions .btn-ghost {
+  background: rgba(255, 253, 248, .72);
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.settings-card-actions .btn-ghost:hover {
+  background: var(--accent-soft);
+  border-color: #b9d2cc;
+  color: var(--accent-deep);
+}
+
+.settings-card-actions .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The email card carries three actions; keep the note above them and let
+   the buttons wrap cleanly on narrower desktop widths. */
+.settings-email-actions {
+  align-items: flex-end;
+}
+
+.settings-email-actions .settings-action-note {
+  flex-basis: 100%;
+  max-width: none;
+}
+
+.settings-email-actions .settings-action-buttons {
+  flex: 1 1 100%;
+}
+
+.settings-about-card .helper {
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .settings-card-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .settings-action-note {
+    flex-basis: auto;
+    max-width: none;
+  }
+
+  .settings-action-buttons {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .settings-email-actions {
+    align-items: stretch;
+  }
+
+  .settings-email-actions .settings-action-buttons {
+    flex-direction: column;
+    align-items: stretch;
+    flex-basis: auto;
+  }
+
+  .settings-email-actions .settings-action-buttons .btn {
+    width: 100%;
+    white-space: normal;
+    min-height: 44px;
+    padding: 11px 14px;
+  }
+}
+
+@media (max-width: 620px) {
+  .settings-stack {
+    gap: 14px;
+  }
+
+  .settings-card-actions .btn {
+    width: 100%;
+    min-height: 44px;
+    white-space: normal;
+    padding: 11px 14px;
+  }
+
+  .settings-action-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-inline-notice {
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+
+  .settings-inline-error {
+    padding: 11px 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-group-form,
+  .settings-card-actions .btn {
+    transition: none;
+  }
+}

@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}检索与统计{% endblock %}
+{% block title %}统计分析{% endblock %}
 {% block content %}
 <section class="hero hero-compact">
   <div class="hero-copy">
-    <p class="eyebrow">INSIGHTS <span class="eyebrow-dot">·</span> RANKINGS &amp; STATISTICS</p>
-    <h1>检索、排名与统计</h1>
-    <p class="hero-lede">基于已入库的 UTD24 公开元数据，看看谁在写、写什么、发在哪、和谁合作。所有图表只使用当前筛选范围内的研究型论文。</p>
+    <p class="eyebrow">RESEARCH ANALYTICS <span class="eyebrow-dot">·</span> TRENDS &amp; RANKINGS</p>
+    <h1>统计分析</h1>
+    <p class="hero-lede">看看谁在写、写什么、发在哪、和谁合作。所有图表只使用当前筛选范围内的研究型论文；想找某一篇论文，请去论文页搜索。</p>
   </div>
   <div class="hero-actions">
-    <a class="btn btn-ghost" href="/">← 回最新论文搜索</a>
+    <a class="btn btn-ghost" href="/?view=all">← 去论文页搜索</a>
     <a class="btn btn-ghost" href="/export/papers.csv?days={{ days_param }}{% if selected_journal %}&journal={{ selected_journal }}{% endif %}">导出 CSV</a>
   </div>
 </section>

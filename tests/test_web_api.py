@@ -43,7 +43,7 @@ def _insert_paper(runtime, settings, *, code="mnsc", doi="10.1287/mnsc.2099.1234
 def test_empty_home_and_status_pages_render(client):
     home = client.get("/")
     assert home.status_code == 200
-    assert "UTD24 新上线论文" in home.text
+    assert "全部论文" in home.text and "为你推荐" in home.text
     assert "还没有收录任何论文" in home.text
     status = client.get("/status")
     assert status.status_code == 200

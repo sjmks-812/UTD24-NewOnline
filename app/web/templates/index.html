@@ -1,17 +1,23 @@
 {% extends "base.html" %}
-{% block title %}最新论文{% endblock %}
+{% block title %}{{ queue_title }}{% endblock %}
 {% block content %}
 {% set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
-<section class="hero">
-  <div class="hero-copy">
-    <p class="eyebrow">LITERATURE RADAR <span class="eyebrow-dot">·</span> ONLINE FIRST</p>
-    <h1>UTD24 新上线论文</h1>
-    <p class="hero-lede">每天从 24 本商学顶刊的公开元数据中，接住刚刚 online 的论文；用候选主题与 AI 速判降低筛选成本。</p>
+{% set rec_count = queue_counts.recommended_unread_recent %}
+{% set low_count = queue_counts.low_unread %}
+<section class="queue-header">
+  <div class="queue-heading">
+    <p class="eyebrow">{{ queue_kicker }}</p>
+    <h1>{{ queue_title }}</h1>
+    <p class="queue-lede">{{ queue_lede }}</p>
   </div>
-  <div class="hero-aside">
-    <div class="hero-aside-label">数据最近成功同步</div>
-    <div class="hero-aside-value">{{ latest_success_label }}</div>
-    <div class="hero-aside-foot">已收录 {{ stats.total_research }} 篇研究型论文 · 待补摘要 {{ stats.pending_abstract }}</div>
+  <div class="radar-status" aria-label="雷达状态">
+    <div class="radar-status-main"><span class="radar-dot" aria-hidden="true"></span><span>最近同步 <strong>{{ latest_success_label }}</strong></span></div>
+    <p class="radar-status-line">
+      已收录 <strong>{{ stats.total_research }}</strong> 篇
+      <span class="radar-sep">·</span> 未读 <strong data-count="unread">{{ stats.unread_count }}</strong>
+      <span class="radar-sep">·</span> AI 已速判 <strong>{{ stats.ai_assessed }}</strong> / {{ stats.total_research }}
+      <span class="radar-sep">·</span> <a href="/analytics">看统计分析</a>
+    </p>
   </div>
 </section>
 
@@ -39,47 +45,109 @@
 </div>
 {% endif %}
 
-<section class="stat-grid" aria-label="关键数据">
-  <div class="stat-card stat-card-accent">
-    <div class="stat-label">收录研究论文</div>
-    <div class="stat-value">{{ stats.total_research }}</div>
-    <div class="stat-foot">回溯最近 {{ settings.backfill_days }} 天，自动去重</div>
+<nav class="queue-tabs" aria-label="论文队列">
+  <a class="queue-tab{% if view == 'recommended' %} active{% endif %}" href="/?view=recommended"{% if view == 'recommended' %} aria-current="page"{% endif %}>
+    <span class="queue-tab-label">为你推荐</span>
+    <span class="queue-tab-count" data-count="queue-recommended">{{ rec_count }}</span>
+  </a>
+  <a class="queue-tab{% if view == 'today' %} active{% endif %}" href="/?view=today"{% if view == 'today' %} aria-current="page"{% endif %}>
+    <span class="queue-tab-label">今日新上线</span>
+    <span class="queue-tab-count">{{ queue_counts.today_new }}</span>
+  </a>
+  <a class="queue-tab{% if view in ['all', 'low'] %} active{% endif %}" href="/?view=all"{% if view == 'all' %} aria-current="page"{% endif %}>
+    <span class="queue-tab-label">全部论文</span>
+    <span class="queue-tab-count">{{ stats.total_research }}</span>
+  </a>
+  <a class="queue-tab queue-tab-saved" href="/saved">
+    <span class="queue-tab-label">收藏夹</span>
+    <span class="queue-tab-count" data-count="saved">{{ stats.saved_count }}</span>
+  </a>
+</nav>
+
+<div class="queue-subbar">
+  {% if view == 'low' %}
+    <a class="queue-back" href="/?view=all">← 返回全部论文</a>
+    <span class="queue-subnote">低分候选只统计未读；标为已读后会自动离开这个队列。</span>
+  {% elif low_count > 0 and view in ['recommended', 'all'] %}
+    <span class="queue-subnote">{% if view == 'recommended' %}读完后想清理候选？{% else %}不想逐篇点开？{% endif %}</span>
+    <a class="queue-clean-link" href="/?view=low">低分候选 <strong data-count="queue-low">{{ low_count }}</strong> 篇待清理 <span aria-hidden="true">→</span></a>
+  {% else %}
+    <span class="queue-subnote">低分候选已清空。读完的论文会从推荐队列自动移出。</span>
+  {% endif %}
+</div>
+
+<section class="queue-toolbar" aria-label="队列工具">
+  <div class="queue-summary">
+    {% if view == 'today' %}
+      <strong>{{ total }} 篇今日上线</strong>
+      <span class="queue-summary-detail">按上线日期 · 最新优先</span>
+    {% elif view == 'low' %}
+      <strong><span data-count="total">{{ total }}</span> 篇待清理</strong>
+      <span class="queue-summary-detail">AI 评分低于各主题阈值 · 仅未读</span>
+    {% elif view == 'recommended' %}
+      <strong><span data-count="total">{{ total }}</span> 篇待读</strong>
+      <span class="queue-summary-detail">{% if include_read %}含已读{% else %}仅未读{% endif %} · 达到主题阈值 · {% if days_param == 'all' %}不限时间{% else %}近 {{ days_param }} 天{% endif %}</span>
+    {% else %}
+      <strong><span data-count="total">{{ total }}</span> 篇论文</strong>
+      <span class="queue-summary-detail">{% if q_value %}搜索“{{ q_value }}” · {% endif %}{% if days_param == 'all' %}全部已回溯{% else %}近 {{ days_param }} 天{% endif %}{% if unread_only %} · 仅未读{% endif %}</span>
+    {% endif %}
   </div>
-  <div class="stat-card">
-    <div class="stat-label">今日新上线</div>
-    <div class="stat-value">{{ stats.today_new }}</div>
-    <div class="stat-foot">近 7 天 {{ stats.last_seven_days }} 篇 · 按 online-first 日期</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">未读论文</div>
-    <div class="stat-value">{{ stats.unread_count }}</div>
-    <div class="stat-foot">已收藏 {{ stats.saved_count }} 篇</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">AI 已速判</div>
-    <div class="stat-value">{{ stats.ai_assessed }}<small>/ {{ stats.total_research }}</small></div>
-    <div class="stat-foot">追踪 {{ stats.tracked_journals }}/24 刊 · <a href="/usage">用量</a></div>
+  <div class="queue-tools">
+    {% if view == 'recommended' %}
+    <div class="segmented queue-window" role="group" aria-label="上线时间范围">
+      <a class="segment{% if days_param != 'all' %} active{% endif %}" href="/?view=recommended{% if include_read %}&include_read=true{% endif %}">近 30 天</a>
+      <a class="segment{% if days_param == 'all' %} active{% endif %}" href="/?view=recommended&days=all{% if include_read %}&include_read=true{% endif %}">不限时间</a>
+    </div>
+    {% if include_read %}
+      <a class="queue-aux-link" href="/?view=recommended{% if days_param == 'all' %}&days=all{% endif %}">只看未读</a>
+    {% else %}
+      <a class="queue-aux-link" href="/?view=recommended&include_read=true{% if days_param == 'all' %}&days=all{% endif %}">含已读</a>
+    {% endif %}
+    {% elif view == 'today' %}
+      <a class="queue-aux-link" href="/?view=all&days=7">看近 7 天 <span aria-hidden="true">→</span></a>
+    {% endif %}
+
+    <form method="get" action="/" class="queue-search" role="search">
+      {% if view == 'all' %}
+        <input type="hidden" name="view" value="all">
+        {% if days_param != 'all' %}<input type="hidden" name="days" value="{{ days_param }}">{% endif %}
+        {% if selected_journal %}<input type="hidden" name="journal" value="{{ selected_journal }}">{% endif %}
+        {% if selected_topic %}<input type="hidden" name="topic" value="{{ selected_topic }}">{% endif %}
+        {% if sort_value == 'relevance' %}<input type="hidden" name="sort" value="relevance">{% endif %}
+        {% if unread_only %}<input type="hidden" name="unread" value="true">{% endif %}
+        {% if include_non_research %}<input type="hidden" name="include_non_research" value="true">{% endif %}
+      {% else %}
+        <input type="hidden" name="view" value="all">
+        <input type="hidden" name="days" value="all">
+      {% endif %}
+      <label class="sr-only" for="queue-search-input">搜索论文</label>
+      <input id="queue-search-input" type="search" name="q" value="{{ q_value if view == 'all' else '' }}" placeholder="{% if view == 'all' %}搜索标题、作者、DOI…{% else %}搜索全部论文：标题、作者、DOI…{% endif %}" maxlength="200">
+      <button type="submit" class="queue-search-btn">搜索</button>
+      {% if q_value and view == 'all' %}
+      <a class="queue-search-clear" href="/?view=all{% if days_param != 'all' %}&days={{ days_param }}{% endif %}">清除</a>
+      {% endif %}
+    </form>
   </div>
 </section>
 
-{% if not active_topics %}
-<div class="notice notice-hint">
-  <strong>还没有启用的主题清单</strong>
-  <span>创建候选主题并填写关键词后，系统会先做规则初筛，再让 AI 生成 TL;DR、相关度与理由。</span>
-  <a class="notice-link" href="/topics/new">创建第一个主题 →</a>
-</div>
-{% endif %}
-
-<section class="filter-panel" aria-label="搜索与筛选">
-  <form method="get" action="/" class="filter-form">
-    <label class="field field-search">
-      <span>搜索</span>
-      <input type="search" name="q" value="{{ q_value }}" placeholder="标题、摘要、作者、DOI、期刊…" maxlength="200">
-    </label>
+{% if view in ['recommended', 'all'] %}
+<details class="filter-drawer"{% if filters_open %} open{% endif %}>
+  <summary class="filter-drawer-toggle">
+    <span class="filter-drawer-label">筛选与排序</span>
+    {% if filter_active_count %}
+      <span class="filter-active-count">{{ filter_active_count }} 项已启用</span>
+    {% else %}
+      <span class="filter-drawer-hint">期刊、主题、时间、排序</span>
+    {% endif %}
+    <svg class="filter-drawer-caret" viewBox="0 0 12 12" width="13" height="13" aria-hidden="true" focusable="false"><path d="M2.4 4.4 6 8l3.6-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </summary>
+  <form method="get" action="/" class="filter-form queue-filter-form">
+    <input type="hidden" name="view" value="{{ view }}">
+    {% if q_value %}<input type="hidden" name="q" value="{{ q_value }}">{% endif %}
     <label class="field">
       <span>期刊</span>
       <select name="journal">
-        <option value="">全部期刊（24 本）</option>
+        <option value="">全部期刊（{{ journals|length }} 本）</option>
         {% for j in journals %}
           <option value="{{ j.code }}" {% if selected_journal == j.code %}selected{% endif %}>{{ j.short_name }} · {{ j.name }}</option>
         {% endfor %}
@@ -94,6 +162,7 @@
         {% endfor %}
       </select>
     </label>
+    {% if view == 'all' %}
     <label class="field field-narrow">
       <span>上线时间</span>
       <select name="days">
@@ -103,37 +172,63 @@
         <option value="all" {% if days_param == 'all' %}selected{% endif %}>全部已回溯</option>
       </select>
     </label>
+    {% endif %}
     <label class="field field-narrow">
       <span>排序</span>
       <select name="sort">
-        <option value="latest" {% if sort != 'relevance' %}selected{% endif %}>最新上线</option>
-        <option value="relevance" {% if sort == 'relevance' %}selected{% endif %}>主题相关度</option>
+        {% if view == 'recommended' %}
+        <option value="relevance" {% if sort_value == 'relevance' %}selected{% endif %}>相关度优先</option>
+        <option value="latest" {% if sort_value == 'latest' %}selected{% endif %}>最新上线</option>
+        {% else %}
+        <option value="latest" {% if sort_value != 'relevance' %}selected{% endif %}>最新上线</option>
+        <option value="relevance" {% if sort_value == 'relevance' %}selected{% endif %}>主题相关度</option>
+        {% endif %}
       </select>
     </label>
     <div class="filter-checks">
-      <label class="checkbox-field"><input type="checkbox" name="recommended" value="true" {% if recommended_only %}checked{% endif %}><span>只看达标推荐</span></label>
-      <label class="checkbox-field"><input type="checkbox" name="unread" value="true" {% if unread_only %}checked{% endif %}><span>仅未读</span></label>
-      <label class="checkbox-field"><input type="checkbox" name="saved" value="true" {% if saved_only %}checked{% endif %}><span>仅收藏</span></label>
+      {% if view == 'recommended' %}
+        <label class="checkbox-field"><input type="checkbox" name="include_read" value="true" {% if include_read %}checked{% endif %}><span>包含已读推荐</span></label>
+      {% else %}
+        <label class="checkbox-field"><input type="checkbox" name="unread" value="true" {% if unread_only %}checked{% endif %}><span>仅未读</span></label>
+      {% endif %}
       <label class="checkbox-field"><input type="checkbox" name="include_non_research" value="true" {% if include_non_research %}checked{% endif %}><span>含非研究条目</span></label>
     </div>
     <div class="filter-actions">
-      <button type="submit" class="btn btn-primary">搜索 / 筛选</button>
-      {% if selected_journal or include_non_research or days_param != '30' or q_value or selected_topic or unread_only or saved_only or recommended_only or sort == 'relevance' %}
-        <a class="btn btn-ghost" href="/">清除</a>
-      {% endif %}
+      <button type="submit" class="btn btn-primary btn-small">应用筛选</button>
+      <a class="btn btn-ghost btn-small" href="/?view={{ view }}">清除</a>
     </div>
   </form>
-  <div class="result-line">
-    <span>找到 <strong>{{ total }}</strong> 篇论文{% if q_value %} · 搜索“{{ q_value }}”{% endif %}{% if selected_journal %} · 期刊：{{ selected_journal }}{% endif %}{% if recommended_only %} · 达标推荐{% endif %}</span>
-    <span class="result-tools">第 {{ page }} / {{ total_pages }} 页 · 导出：<a href="/export/papers.csv?{{ request.url.query }}">CSV</a> · <a href="/export/papers.bib?{{ request.url.query }}">BibTeX</a></span>
+</details>
+{% endif %}
+
+<div class="result-line queue-result-line">
+  <span>
+    {% if q_value and view == 'all' %}搜索“{{ q_value }}” · {% endif %}共 <strong data-count="total">{{ total }}</strong> 篇{% if view == 'recommended' %}达标推荐{% elif view == 'today' %}今日上线{% elif view == 'low' %}低分候选{% endif %}{% if selected_journal %} · 期刊：{{ selected_journal }}{% endif %}{% if selected_topic %} · 已限定主题{% endif %}
+  </span>
+  <span class="result-tools">
+    {% if total_pages > 1 %}第 {{ page }} / {{ total_pages }} 页{% if show_export %} · {% endif %}{% endif %}
+    {% if show_export %}导出：<a href="/export/papers.csv?{{ export_query }}">CSV</a> · <a href="/export/papers.bib?{{ export_query }}">BibTeX</a>{% endif %}
+  </span>
+</div>
+
+{% if view == 'low' and papers %}
+<form id="batch-read-form" class="batch-bar" method="post" action="/papers/batch-read" aria-label="批量处理低分候选">
+  <input type="hidden" name="is_read" value="1">
+  <input type="hidden" name="next_url" value="{{ here }}">
+  <span class="batch-count"><strong data-batch-count>0</strong> 篇已选</span>
+  <div class="batch-actions">
+    <button type="button" class="btn btn-ghost btn-small" data-batch-toggle>全选本页</button>
+    <button type="submit" class="btn btn-primary btn-small" data-batch-submit disabled>标为已读并移出</button>
   </div>
-</section>
+  <noscript><button type="submit" class="btn btn-primary btn-small">提交所选</button></noscript>
+</form>
+{% endif %}
 
 <section class="paper-list" aria-label="论文列表">
   {% for paper in papers %}
     {% include "_paper_card.html" %}
   {% else %}
-  <div class="empty-state">
+  <div class="empty-state queue-empty">
     <div class="empty-mark" aria-hidden="true">◇</div>
     {% if active_job %}
       <h3>首批数据正在路上</h3>
@@ -141,9 +236,44 @@
     {% elif stats.total_research == 0 %}
       <h3>还没有收录任何论文</h3>
       <p>请前往<a href="/status">运行状态</a>手动开始一次回溯，或检查抓取任务是否成功。</p>
-    {% else %}
+    {% elif view == 'recommended' and not recommended_ready %}
+      <h3>推荐队列还没准备好</h3>
+      {% if not ai_configured and not active_topics %}
+            <p>先到<a href="/settings#llm">设置</a>配置模型 API Key，再<a href="/topics/new">创建第一个候选主题</a>；之后达到主题阈值的论文会出现在这里。</p>
+      {% elif not ai_configured %}
+            <p>已经有关注中的主题。到<a href="/settings#llm">设置</a>配置模型 API Key 后，系统才能生成 TL;DR 与相关度并筛出达标推荐。</p>
+      {% else %}
+        <p>还没有启用的主题清单。先<a href="/topics/new">创建一个候选主题</a>并填写关键词，系统才会把达标论文放进推荐队列。</p>
+      {% endif %}
+      <p class="empty-actions">
+        {% if not ai_configured %}<a class="btn btn-primary" href="/settings#llm">配置 AI</a>{% endif %}
+        {% if not active_topics %}<a class="btn btn-ghost" href="/topics/new">创建主题</a>{% endif %}
+        <a class="btn btn-ghost" href="/?view=all">先看全部论文</a>
+      </p>
+    {% elif view == 'recommended' %}
+      <h3>{% if include_read %}这个推荐队列暂时没有论文{% else %}推荐队列清空了{% endif %}</h3>
+      {% if not include_read and days_param != 'all' and queue_counts.recommended_unread_all > 0 %}
+        <p>近 {{ days_param }} 天没有未读的达标推荐；全部已回溯时间里还有 {{ queue_counts.recommended_unread_all }} 篇。可以切换到<a href="/?view=recommended&days=all">不限时间</a>继续读。</p>
+      {% elif not include_read %}
+        <p>目前没有未读的达标推荐。可以<a href="/?view=recommended&include_read=true&days=all">看看已读推荐</a>，或回到<a href="/?view=all">全部论文</a>搜索。</p>
+      {% else %}
+        <p>达到主题阈值的论文暂时为空。可以放低主题推送阈值、调整关键词，或等待新论文上线。</p>
+      {% endif %}
+    {% elif view == 'today' %}
+      <h3>今天还没有新上线论文</h3>
+      <p>周末或同步前出现空队列是正常的。可以先看看<a href="/?view=all&days=7">近 7 天新文</a>，或回到<a href="/?view=recommended">为你推荐</a>。</p>
+    {% elif view == 'low' %}
+      <h3>低分候选已经清理完</h3>
+      <p>没有未读的低分候选了。回到<a href="/?view=all">全部论文</a>或<a href="/?view=recommended">为你推荐</a>。</p>
+    {% elif q_value %}
+      <h3>没有找到匹配“{{ q_value }}”的论文</h3>
+      <p>试试缩短搜索词、检查拼写，或<a href="/?view=all">清除搜索</a>后在全部论文中浏览。</p>
+    {% elif selected_journal or selected_topic or unread_only or include_non_research %}
       <h3>这个筛选条件下暂无论文</h3>
-      <p>试试放宽上线时间范围、切换期刊，或<a href="/">清除筛选条件</a>。</p>
+      <p>试试放宽上线时间范围、切换期刊或主题，或<a href="/?view=all">清除筛选条件</a>。</p>
+    {% else %}
+      <h3>暂时没有论文</h3>
+      <p>可以前往<a href="/status">运行状态</a>查看抓取任务是否成功。</p>
     {% endif %}
   </div>
   {% endfor %}

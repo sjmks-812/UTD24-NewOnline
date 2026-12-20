@@ -128,7 +128,7 @@ def papers(
             saved_only=saved,
             topic_id=topic,
             recommended_only=recommended,
-            sort=sort if topic is not None else "latest",
+            sort=sort,
         )
         return {
             "total": total,
@@ -335,8 +335,6 @@ def api_create_topic(request: Request, payload: TopicCreateRequest) -> dict[str,
         )
     except TopicValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if rt.ai is not None:
-        rt.ai.enqueue_pending_quick_reviews(respect_auto=False)
     return _topic_payload(rt, topic.id)
 
 
@@ -348,8 +346,6 @@ def api_update_topic(request: Request, topic_id: int, payload: TopicUpdateReques
         rt.topics.update_topic(topic_id, **payload.model_dump(exclude_unset=True))
     except TopicValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if rt.ai is not None:
-        rt.ai.enqueue_pending_quick_reviews(respect_auto=False)
     return _topic_payload(rt, topic_id)
 
 

@@ -1,25 +1,56 @@
 {% extends "base.html" %}
 {% block title %}{{ paper.title }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/deep_read.css">{% endblock %}
 {% block content %}
 {% set is_read = paper.user_state and paper.user_state.read_at %}
 {% set is_saved = paper.user_state and paper.user_state.saved_at %}
 {% set here = '/papers/' ~ paper.id %}
+
+{# ----- 建模速读：服务端初始状态（JS 在此基础上原地接管） ---------------------------------
+   deep_state: idle | queued | running | failed | done  （由 GET /papers/{id} 提供）
+   deep_error: failed 时的可读原因；deep_status: 旧版 ?deep=queued / nokey 兼容参数。
+   有任何有效结果（deep_read）时一律按 done 渲染，避免“已有结果却显示生成按钮”。 ----- #}
+{% set state = deep_state|default('idle', true) %}
+{% set legacy = deep_status|default('', true) %}
+{% if deep_read %}{% set state = 'done' %}{% endif %}
+{% if state not in ('idle', 'queued', 'running', 'failed', 'done') %}{% set state = 'idle' %}{% endif %}
+{% set has_result = (state == 'done') and deep_read %}
+{% set legacy_queued = (legacy == 'queued') and (not has_result) and state in ('idle', 'queued', 'running') %}
+{% set legacy_nokey = (legacy == 'nokey') and (not ai_configured) and state == 'idle' %}
+{% set failed_visible = (state == 'failed') %}
+{% set busy = state in ('queued', 'running') or legacy_queued or (state == 'done' and not has_result) %}
+{% set error_visible = failed_visible or legacy_nokey %}
+{% set fail_message = deep_error|default('', true) or '生成失败，可重试' %}
+{% set error_message = fail_message if failed_visible else ('尚未配置模型 API Key，请先到设置填写后再生成。' if legacy_nokey else '') %}
+{% set err_lower = error_message|lower %}
+{% set error_is_nokey = legacy_nokey or ('api key' in err_lower) or ('nokey' in err_lower) or ('密钥' in error_message) %}
+
 <div class="detail-wrap">
   <a class="back-link" href="/">← 返回论文列表</a>
-  {% if deep_status == 'queued' %}
-  <div class="notice notice-progress"><span class="notice-pulse"></span><div class="notice-body"><strong>建模速读已加入高优先级队列</strong><span>后台 worker 生成后会显示在下方；可<a href="/papers/{{ paper.id }}">刷新本页</a>查看。</span></div></div>
-  {% elif deep_status == 'nokey' %}
-  <div class="notice notice-warn"><strong>尚未配置 DeepSeek API Key</strong><span>请先到<a href="/settings">设置</a>填写 API Key，再生成建模速读。</span></div>
+  {% if legacy_queued %}
+  {# 旧版表单 303 回退 / 无 JS 场景：显示可手动刷新的入队提示；有 JS 时接管轮询后会隐藏它。 #}
+  <div class="notice notice-progress deep-legacy-notice" data-deep-notice>
+    <span class="notice-pulse" aria-hidden="true"></span>
+    <div class="notice-body">
+      <strong>建模速读已加入队列</strong>
+      <span data-deep-notice-text>后台正在生成，完成后本区域会自动显示结果；也可以<a href="{{ here }}">刷新本页</a>查看。</span>
+    </div>
+  </div>
+  {% elif legacy_nokey %}
+  <div class="notice notice-warn deep-legacy-notice" data-deep-notice>
+      <strong>尚未配置模型 API Key</strong>
+    <span>请先到<a href="/settings">设置</a>填写 API Key，再生成建模速读。</span>
+  </div>
   {% endif %}
-  <article class="detail-card">
+  <article class="detail-card" data-paper-id="{{ paper.id }}">
     <div class="detail-head">
       <div class="paper-topline">
         <span class="journal-badge tone-{{ paper.journal.field | field_tone }}">{{ paper.journal.short_name }}</span>
         <span class="journal-name">{{ paper.journal.name }}</span>
         <span class="meta-sep">·</span>
         <span>{{ paper.journal.field }}</span>
-        {% if is_read %}<span class="tag tag-read">已读</span>{% endif %}
-        {% if is_saved %}<span class="tag tag-saved">★ 已收藏</span>{% endif %}
+        <span class="tag tag-read" data-role="read-badge" {% if not is_read %}hidden{% endif %}>已读</span>
+        <span class="tag tag-saved" data-role="saved-badge" {% if not is_saved %}hidden{% endif %}>★ 已收藏</span>
       </div>
       <h1 class="detail-title">{{ paper.title }}</h1>
       <p class="detail-authors">
@@ -108,7 +139,7 @@
             <p class="ai-meta-line">模型：{{ paper.quick_read.model }} · 提示词 {{ paper.quick_read.prompt_version }} · {{ paper.quick_read.generated_at | fmt_local(tz) }}</p>
           </div>
         {% elif matched_topics %}
-          <div class="ai-placeholder"><strong>已命中主题，等待 AI 速判</strong><p>命中主题：{% for t in matched_topics %}{{ t.name }}{% if not loop.last %}、{% endif %}{% endfor %}。{% if ai_configured %}可到<a href="/usage">AI 用量</a>页点击“评估 / 重试待评论文”。{% else %}配置 DeepSeek API Key 后即可生成。{% endif %}</p></div>
+        <div class="ai-placeholder"><strong>已命中主题，等待 AI 速判</strong><p>命中主题：{% for t in matched_topics %}{{ t.name }}{% if not loop.last %}、{% endif %}{% endfor %}。{% if ai_configured %}可到<a href="/usage">AI 用量</a>页点击“评估 / 重试待评论文”。{% else %}配置模型 API Key 后即可生成。{% endif %}</p></div>
         {% else %}
           <div class="ai-placeholder"><strong>尚未命中任何启用主题</strong><p>创建或调整<a href="/topics">主题清单</a>后，系统会对论文做关键词初筛，再生成 TL;DR、相关度与理由。</p></div>
         {% endif %}
@@ -135,55 +166,63 @@
       </section>
     </div>
 
-    <section class="deep-read-block">
+    {# ===================== 结构化建模速读（原地生成 / 轮询 / 重试） ===================== #}
+    <section class="deep-read-block"
+             data-deep-read
+             data-paper-id="{{ paper.id }}"
+             data-status-url="/papers/{{ paper.id }}/deep-read/status"
+             data-state="{{ deep_state|default('idle', true) }}"
+             data-has-result="{{ 'true' if has_result else 'false' }}"
+             data-job-id="{{ deep_job_id|default('', true) }}"
+             data-legacy-status="{{ legacy }}"
+             data-ai-configured="{{ 'true' if ai_configured else 'false' }}"
+             {% if busy %}aria-busy="true"{% endif %}>
       <div class="section-head-row">
         <div>
           <div class="section-kicker">MODELING DEEP READ</div>
           <h2>结构化建模速读</h2>
         </div>
-        {% if deep_read %}
-        <span class="coming-badge soft">基于摘要 · 非全文精读</span>
-        {% endif %}
       </div>
-      {% if deep_read %}
-      {% set d = deep_read.result_json %}
-      <div class="deep-grid">
-        <div class="deep-item deep-item-wide"><span class="deep-label">一句话总结</span><p>{{ d.summary }}</p></div>
-        <div class="deep-item"><span class="deep-label">研究问题</span><p>{{ d.research_question }}</p></div>
-        <div class="deep-item"><span class="deep-label">动机</span><p>{{ d.motivation }}</p></div>
-        <div class="deep-item"><span class="deep-label">方法与模型</span><p>{{ d.method_model }}</p></div>
-        <div class="deep-item"><span class="deep-label">数据 / 实验 / 求解</span><p>{{ d.data_or_experiment }}</p></div>
-        <div class="deep-item"><span class="deep-label">主要发现</span><p>{{ d.main_findings }}</p></div>
-        <div class="deep-item"><span class="deep-label">主要贡献</span><p>{{ d.contributions }}</p></div>
-        <div class="deep-item"><span class="deep-label">潜在关联主题</span><p>{{ d.related_topics }}</p></div>
-        <div class="deep-item deep-item-wide">
-          <span class="deep-label">摘要未说明，需读全文确认</span>
-          {% if d.unknowns_from_abstract %}
-          <ul class="deep-list">{% for item in d.unknowns_from_abstract %}<li>{{ item }}</li>{% endfor %}</ul>
-          {% else %}<p>—</p>{% endif %}
-        </div>
-        {% if d.evidence_quotes %}
-        <div class="deep-item deep-item-wide">
-          <span class="deep-label">摘要原文依据</span>
-          <ul class="quote-list">{% for q in d.evidence_quotes %}<li>“{{ q }}”</li>{% endfor %}</ul>
-        </div>
-        {% endif %}
-      </div>
-      <p class="ai-meta-line">模型：{{ deep_read.model }} · 提示词 {{ deep_read.prompt_version }} · {{ deep_read.generated_at | fmt_local(tz) }} · 模板 {{ deep_read.template_code }}</p>
-      {% else %}
-      <div class="deep-cta">
-        <div>
-          <h3>按需生成建模速读</h3>
-          <p>只在你点击时调用 AI（计入月度预算），生成后会缓存。输出研究问题、方法/模型、数据/实验、主要发现、贡献、需读全文确认的清单与摘要原文依据。</p>
-        </div>
-        {% if ai_configured %}
-        <form method="post" action="/papers/{{ paper.id }}/deep-read" class="inline-action"><button type="submit" class="btn btn-primary">生成建模速读</button></form>
+
+      {# 结果 / 行动区：JS 完成后只替换这里的内容（有结果时由 _deep_read_result.html 自带徽标） #}
+      <div id="deep-read-panel" class="deep-read-panel" data-deep-panel>
+        {% if has_result %}
+          {% include "_deep_read_result.html" %}
         {% else %}
-        <a class="btn btn-ghost" href="/settings">先配置 API Key</a>
+        <div class="deep-cta{% if busy %} is-busy{% elif error_visible %} is-error{% endif %}" data-deep-cta>
+          <div class="deep-cta-copy">
+            <h3>{% if failed_visible %}重新生成建模速读{% else %}按需生成建模速读{% endif %}</h3>
+            <p>只在你点击时调用 AI（计入月度预算），生成后会缓存。输出研究问题、方法/模型、数据/实验、主要发现、贡献、需读全文确认的清单与摘要原文依据。</p>
+          </div>
+          <div class="deep-cta-actions">
+            {% if ai_configured %}
+            {# 无 JS 回退：原生 form POST 仍由后端 303 回详情页；data-deep-form 供 JS 拦截为 fetch。 #}
+            <form method="post" action="/papers/{{ paper.id }}/deep-read" class="inline-action" data-deep-form>
+              <button type="submit" class="btn btn-primary deep-submit" data-deep-submit{% if busy %} disabled{% endif %}>{% if busy %}正在生成建模速读…{% elif failed_visible %}重新生成建模速读{% else %}生成建模速读{% endif %}</button>
+            </form>
+            {% else %}
+            <a class="btn btn-ghost deep-config-link" href="/settings" data-deep-settings-link>先配置 API Key</a>
+            {% endif %}
+          </div>
+        </div>
         {% endif %}
       </div>
-      {% endif %}
+
+      {# 反馈区：放在 #deep-read-panel 之外，结果注入后仍保留成功提示 #}
+      <div class="deep-feedback" data-deep-feedback>
+        <div class="deep-status-row">
+          <span class="deep-spinner" data-deep-spinner aria-hidden="true"{% if not busy %} hidden{% endif %}></span>
+        <span class="deep-status" role="status" aria-live="polite" aria-atomic="true" data-deep-status>{% if busy %}{% if state == 'queued' or legacy_queued %}已加入队列，排队中…{% elif state == 'running' %}正在生成建模速读…{% else %}正在加载生成结果…{% endif %}{% elif failed_visible %}生成失败，可重试{% elif legacy_nokey %}尚未配置模型 API Key{% endif %}</span>
+          <a class="deep-refresh-link" href="{{ here }}" data-deep-refresh-link{% if not busy %} hidden{% endif %}>刷新本页</a>
+        </div>
+        <div class="deep-error" data-deep-error role="alert"{% if not error_visible %} hidden{% endif %}>
+          <span class="deep-error-icon" aria-hidden="true">!</span>
+          <span class="deep-error-text" data-deep-error-text>{% if error_visible %}{{ error_message }}{% endif %}</span>
+          <a class="deep-error-settings" href="/settings" data-deep-error-settings{% if not error_is_nokey %} hidden{% endif %}>前往设置 →</a>
+        </div>
+      </div>
     </section>
   </article>
 </div>
 {% endblock %}
+{% block scripts %}<script src="/static/deep_read.js" defer></script>{% endblock %}

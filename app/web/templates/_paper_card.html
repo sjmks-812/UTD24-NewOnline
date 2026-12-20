@@ -1,85 +1,109 @@
 {% set is_read = paper.user_state and paper.user_state.read_at %}
 {% set is_saved = paper.user_state and paper.user_state.saved_at %}
 {% set rels = paper.relevance_rows | active_relevance %}
-<article class="paper-card{% if is_read %} is-read{% endif %}">
+{% set best = rels[0] if rels else none %}
+{% set is_low = low_score_only is defined and low_score_only %}
+<article class="paper-card paper-card-compact{% if is_read %} is-read{% endif %}" data-paper-id="{{ paper.id }}">
   <div class="paper-topline">
+    {% if view is defined and view == 'low' %}
+    <label class="batch-select" title="勾选后可在上方批量标为已读">
+      <input type="checkbox" name="paper_ids" value="{{ paper.id }}" form="batch-read-form" class="batch-check" aria-label="选择：{{ paper.title }}">
+      <span>选择</span>
+    </label>
+    {% endif %}
     <span class="journal-badge tone-{{ paper.journal.field | field_tone }}">{{ paper.journal.short_name }}</span>
     <span class="journal-name">{{ paper.journal.name }}</span>
     <span class="meta-sep">·</span>
     <span class="online-date">{{ paper.online_date | fmt_date }}{% if paper.online_date_precision == 'approx' %}<span class="tag tag-approx" title="该日期为近似上线日期，依据 Crossref 登记日期，可能与正式 online 日期略有差异">约</span>{% endif %}</span>
     {% if not paper.is_research %}<span class="tag tag-muted">非研究条目</span>{% endif %}
     {% if not paper.has_abstract %}<span class="tag tag-warn">摘要待补全</span>{% endif %}
-    {% if is_read %}<span class="tag tag-read">已读</span>{% endif %}
-    {% if is_saved %}<span class="tag tag-saved">★ 已收藏</span>{% endif %}
-  </div>
-  <h2 class="paper-title"><a href="/papers/{{ paper.id }}">{{ paper.title }}</a></h2>
-  <p class="byline">
-    {% if paper.authors %}
-      {% for author in paper.authors[:5] %}{{ author.display_name }}{% if not loop.last %}, {% endif %}{% endfor %}{% if paper.authors|length > 5 %} <span class="et-al">et al.</span>{% endif %}
-    {% else %}
-      <span class="muted">作者信息暂缺</span>
-    {% endif %}
-  </p>
-
-  {% if paper.quick_read %}
-  <div class="ai-quick">
-    <div class="ai-quick-head">
-      <span class="ai-mark">AI 速判</span>
-      {% if paper.quick_read.input_quality == 'title_only' %}<span class="tag tag-warn">仅标题，仅供参考</span>{% endif %}
-    </div>
-    <p class="ai-tldr">{{ paper.quick_read.tldr_zh }}</p>
-    {% if paper.quick_read.tags_json or paper.quick_read.method_tags_json %}
-    <div class="chip-row">
-      {% for tag in paper.quick_read.tags_json or [] %}<span class="chip chip-topic">{{ tag }}</span>{% endfor %}
-      {% for tag in paper.quick_read.method_tags_json or [] %}<span class="chip chip-method">{{ tag }}</span>{% endfor %}
-    </div>
+    {% if is_low %}<span class="tag tag-low">低于阈值</span>{% endif %}
+    <span class="tag tag-read" data-role="read-badge" {% if not is_read %}hidden{% endif %}>已读</span>
+    <span class="tag tag-saved" data-role="saved-badge" {% if not is_saved %}hidden{% endif %}>★ 已收藏</span>
+    {% if best %}
+    <span class="paper-score score-{{ best.label }}" title="{{ best.topic.name }} · 相关度 {{ best.score }} / 100">
+      <span class="paper-score-label">相关度</span><strong>{{ best.score }}</strong>
+    </span>
     {% endif %}
   </div>
-  {% endif %}
 
-  {% if rels %}
-  <div class="relevance-strip">
-    <div class="relevance-pills">
-      {% for row in rels %}
-      <span class="relevance-pill score-{{ row.label }}" title="相关度 {{ row.score }} / 100">
-        <span class="rel-topic">{{ row.topic.name }}</span>
-        <strong>{{ row.score }}</strong>
-      </span>
-      {% endfor %}
-    </div>
-    <details class="reason-details">
-      <summary>为什么相关？</summary>
-      <ul>
-        {% for row in rels %}
-        <li><strong>{{ row.topic.name }} · {{ row.score }} 分</strong>：{{ row.reason }}</li>
-        {% endfor %}
-      </ul>
-    </details>
-  </div>
-  {% endif %}
-
-  <p class="abstract-snippet">
-    {% if paper.abstract %}
-      {{ paper.abstract[:320] }}{% if paper.abstract|length > 320 %}…{% endif %}
-    {% else %}
-      <span class="abstract-missing">摘要尚未获取成功。系统会通过 OpenAlex 继续补全；也可点击下方链接查看出版社原文。</span>
-    {% endif %}
-  </p>
-  <div class="paper-footer">
-    <a class="read-link" href="/papers/{{ paper.id }}">查看详情 <span aria-hidden="true">→</span></a>
-    {% if paper.url %}<a class="external-link" href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">DOI / 原文 <span aria-hidden="true">↗</span></a>{% endif %}
-    <span class="paper-actions">
+  <div class="paper-title-row">
+    <h2 class="paper-title"><a href="/papers/{{ paper.id }}">{{ paper.title }}</a></h2>
+    <div class="paper-quick-actions" aria-label="阅读操作">
       <form method="post" action="/papers/{{ paper.id }}/read" class="inline-action">
         <input type="hidden" name="is_read" value="{{ 0 if is_read else 1 }}">
         <input type="hidden" name="next_url" value="{{ here if here is defined else '/' }}">
-        <button type="submit" class="ghost-btn">{% if is_read %}标为未读{% else %}标为已读{% endif %}</button>
+        <button type="submit" class="quick-btn quick-read{% if is_read %} is-on{% endif %}" title="{% if is_read %}标为未读{% else %}标为已读{% endif %}" aria-pressed="{{ 'true' if is_read else 'false' }}">{% if is_read %}标为未读{% else %}标为已读{% endif %}</button>
       </form>
       <form method="post" action="/papers/{{ paper.id }}/save" class="inline-action">
         <input type="hidden" name="is_saved" value="{{ 0 if is_saved else 1 }}">
         <input type="hidden" name="next_url" value="{{ here if here is defined else '/' }}">
-        <button type="submit" class="ghost-btn star-btn" title="收藏 / 取消收藏">{% if is_saved %}★ 取消收藏{% else %}☆ 收藏{% endif %}</button>
+        <button type="submit" class="quick-btn quick-save star-btn{% if is_saved %} is-on{% endif %}" title="{% if is_saved %}取消收藏{% else %}收藏稍后读{% endif %}" aria-pressed="{{ 'true' if is_saved else 'false' }}">{% if is_saved %}★ 取消收藏{% else %}☆ 收藏{% endif %}</button>
       </form>
-    </span>
+    </div>
+  </div>
+
+  {% if paper.quick_read %}
+  <div class="paper-tldr-row">
+    <span class="ai-mark">AI 速判</span>
+    {% if paper.quick_read.input_quality == 'title_only' %}<span class="tag tag-warn">仅标题，仅供参考</span>{% endif %}
+    <p class="ai-tldr">{{ paper.quick_read.tldr_zh }}</p>
+  </div>
+  {% if paper.quick_read.tags_json or paper.quick_read.method_tags_json %}
+  <div class="paper-tag-row" aria-label="AI 标签">
+    {% for tag in paper.quick_read.tags_json or [] %}<span class="chip chip-topic">{{ tag }}</span>{% endfor %}
+    {% for tag in paper.quick_read.method_tags_json or [] %}<span class="chip chip-method">{{ tag }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  <details class="paper-expand">
+    <summary>
+      <span class="paper-expand-open">展开摘要、作者与判断理由</span>
+      <span class="paper-expand-close">收起摘要与理由</span>
+    </summary>
+    <div class="paper-expand-body">
+      <div class="paper-expand-block">
+        <span class="paper-expand-label">作者</span>
+        <p class="byline">
+          {% if paper.authors %}
+            {% for author in paper.authors[:8] %}{{ author.display_name }}{% if not loop.last %}, {% endif %}{% endfor %}{% if paper.authors|length > 8 %} <span class="et-al">et al.</span>{% endif %}
+          {% else %}
+            <span class="muted">作者信息暂缺</span>
+          {% endif %}
+        </p>
+      </div>
+
+      <div class="paper-expand-block">
+        <span class="paper-expand-label">摘要</span>
+        {% if paper.abstract %}
+          <p class="abstract-snippet">{{ paper.abstract }}</p>
+        {% else %}
+          <p class="abstract-snippet abstract-missing">摘要尚未获取成功。系统会通过 OpenAlex 继续补全；也可点击下方链接查看出版社原文。</p>
+        {% endif %}
+      </div>
+
+      {% if rels %}
+      <div class="paper-expand-block">
+        <span class="paper-expand-label">为什么相关</span>
+        <ul class="paper-reason-list">
+          {% for row in rels %}
+          <li>
+            <div class="paper-reason-head">
+              <span class="relevance-pill score-{{ row.label }}"><span class="rel-topic">{{ row.topic.name }}</span><strong>{{ row.score }}</strong></span>
+            </div>
+            <p>{{ row.reason }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+  </details>
+
+  <div class="paper-footer">
+    <a class="read-link" href="/papers/{{ paper.id }}">查看详情 <span aria-hidden="true">→</span></a>
+    {% if paper.url %}<a class="external-link" href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">DOI / 原文 <span aria-hidden="true">↗</span></a>{% endif %}
     {% if paper.online_date_source == 'crossref:created' %}
       <span class="source-note" title="Elsevier 的 Crossref 记录不提供 published-online，当前用登记日期近似，正式上线日期可能略早">日期为近似值</span>
     {% elif paper.online_date_source == 'sciencedirect:rss' %}

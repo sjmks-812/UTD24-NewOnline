@@ -428,7 +428,7 @@ class AIService:
 
     async def review_paper_quick(self, paper_id: int, requested_hash: str | None = None) -> dict[str, Any]:
         if not self.configured:
-            raise AIConfigError("未配置 DeepSeek API Key")
+            raise AIConfigError("未配置模型 API Key")
         with self.session_factory() as session:
             paper = session.get(Paper, paper_id)
             if paper is None:
@@ -558,7 +558,7 @@ class AIService:
 
     def enqueue_deep_read(self, paper_id: int) -> tuple[Any, bool]:
         if not self.configured:
-            raise AIConfigError("请先在设置中配置 DeepSeek API Key")
+            raise AIConfigError("请先在设置中配置模型 API Key")
         if self.queue is None:
             raise AIConfigError("任务队列未配置")
         with self.session_factory() as session:
@@ -578,7 +578,7 @@ class AIService:
         if template_code != DEEP_TEMPLATE_CODE:
             raise PermanentJobError(f"未知深读模板：{template_code}")
         if not self.configured:
-            raise AIConfigError("未配置 DeepSeek API Key")
+            raise AIConfigError("未配置模型 API Key")
         with self.session_factory() as session:
             paper = session.get(Paper, paper_id)
             if paper is None:

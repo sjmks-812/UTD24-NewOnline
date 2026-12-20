@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ topic.name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/topic_form.css">{% endblock %}
 {% block content %}
 {% set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
 <div class="topic-head">
@@ -26,18 +27,48 @@
 </div>
 
 {% if notice %}
-<div class="notice notice-ok" role="status">
-  {% if notice == 'saved' %}<strong>主题已保存</strong><span>规则初筛已重建；若配置了 API Key，命中且未评估的论文已进入 AI 队列。</span>
-  {% elif notice == 'rebuilt' %}<strong>已重新初筛</strong><span>新命中的候选已尝试加入 AI 队列。</span>
-  {% elif notice == 'resumed' %}<strong>主题已启用</strong><span>未评估的命中论文已尝试加入 AI 队列。</span>
-  {% elif notice == 'paused' %}<strong>主题已停用</strong><span>历史数据保留，但不再出现在首页主题筛选与周报中。</span>
-  {% elif notice == 'created' %}<strong>主题已创建</strong><span>已对存量论文完成关键词初筛。</span>
+<div class="notice {% if notice == 'eval_unavailable' %}notice-warn{% else %}notice-ok{% endif %}" role="status">
+  {% if notice == 'saved' %}
+    {% if evaluated %}<strong>主题已保存并已提交评估</strong><span>规则初筛已重建；待评论文已请求加入 AI 队列{% if enqueued is not none %}（本次新增入队 {{ enqueued }} 篇）{% endif %}，后台将按实际 token 计费。{% if enqueued is not none and enqueued == 0 %}当前没有需要新入队的论文：缓存仍有效，或没有命中启用主题。{% endif %}</span>
+    {% else %}<strong>主题已保存（仅规则）</strong><span>规则初筛已重建，本次未发起 AI 评估。需要评分时请点击下方“评估待评论文（调用付费 AI）”。</span>{% endif %}
+  {% elif notice == 'created' %}
+    {% if evaluated %}<strong>主题已创建并已提交评估</strong><span>已对存量论文完成关键词初筛；待评论文已请求加入 AI 队列{% if enqueued is not none %}（本次新增入队 {{ enqueued }} 篇）{% endif %}，后台将按实际 token 计费。{% if enqueued is not none and enqueued == 0 %}当前没有需要新入队的论文：没有命中启用主题。{% endif %}</span>
+    {% else %}<strong>主题已创建（仅规则）</strong><span>已对存量论文完成关键词初筛，本次未发起 AI 评估。需要评分时请点击下方“评估待评论文（调用付费 AI）”。</span>{% endif %}
+  {% elif notice == 'rebuilt' %}<strong>已重新初筛（仅关键词规则）</strong><span>已按当前关键词更新命中论文；不会自动发起 AI 评估，旧评分缓存只会在命中变化时失效。需要评分时请点击“评估待评论文（调用付费 AI）”。</span>
+  {% elif notice == 'resumed' %}<strong>主题已启用</strong><span>已恢复参与规则初筛、首页主题筛选与周报；本次未发起 AI 评估。需要评分时请点击“评估待评论文（调用付费 AI）”。</span>
+  {% elif notice == 'paused' %}<strong>主题已停用</strong><span>历史数据保留，但不再出现在首页主题筛选与周报中；不会自动发起 AI 评估。</span>
+  {% elif notice == 'evaluated' %}<strong>已提交评估请求</strong><span>所有启用主题下的待评论文已请求加入 AI 队列{% if enqueued is not none %}（本次新增入队 {{ enqueued }} 篇）{% endif %}，后台将按实际 token 计费；{% if enqueued == 0 %}当前没有需要新入队的论文（缓存仍有效或没有命中启用主题），本次未产生新的 AI 调用；{% endif %}可在 <a href="/usage">AI 用量</a> 页查看进度与费用。</span>
+{% elif notice == 'eval_unavailable' %}<strong>未能发起评估</strong><span>尚未配置模型 API Key 或任务队列暂不可用，本次没有调用 AI、也不会产生费用。保存、重新初筛、启用/停用主题仍只更新规则；请配置 Key 后重试。</span>
   {% endif %}
 </div>
 {% endif %}
 {% if not ai_configured %}
-<div class="notice notice-warn"><strong>尚未配置 DeepSeek API Key</strong><span>目前只完成了规则初筛；配置后才会生成 TL;DR 与相关度。</span><a class="notice-link" href="/usage">查看 AI 状态 →</a></div>
+    <div class="notice notice-warn"><strong>尚未配置模型 API Key</strong><span>目前只完成规则初筛；保存、重新初筛、启用/停用主题都不会自动调用 AI。配置 Key 后可点击下方“评估待评论文”显式发起。</span><a class="notice-link" href="/settings">前往设置 →</a></div>
 {% endif %}
+
+<section class="tpd-eval-bar" aria-label="手动发起 AI 评估">
+  <div class="tpd-eval-copy">
+    <p class="tpd-eval-kicker">ON-DEMAND AI EVALUATION</p>
+    <h2 class="tpd-eval-title">评估待评论文 <span class="tpd-eval-tag">调用付费 AI</span></h2>
+    {% if not ai_configured %}
+    <p class="tpd-eval-desc">尚未配置模型 API Key：无法发起评估。保存、重新初筛、启用/停用主题都只更新规则与命中状态，不会自动调用 AI。请先到 <a href="/settings">设置</a> 填写 Key。</p>
+    {% elif evaluate_plan and evaluate_plan.newly_pending == 0 %}
+    <p class="tpd-eval-desc">当前没有待评估的命中论文（均已评估，或没有命中启用主题），无需调用付费 AI。本月预算余额约 ¥{{ '%.2f'|format(evaluate_plan.remaining_budget_cny) }}。</p>
+    {% elif evaluate_plan %}
+    <p class="tpd-eval-desc">点击右侧按钮后，才会把所有启用主题下待评的命中论文加入 AI 队列并按实际 token 计费：预计待评估约 {{ evaluate_plan.newly_pending }} 篇，费用上限约 ¥{{ '%.4f'|format(evaluate_plan.estimated_cost_cny) }}，本月预算余额约 ¥{{ '%.2f'|format(evaluate_plan.remaining_budget_cny) }}。{% if evaluate_plan.estimated_cost_micros > evaluate_plan.remaining_budget_micros %}按上限估算已超过预算余额，超出的论文会被预算保护延期到下次预算周期。{% endif %}</p>
+    {% else %}
+    <p class="tpd-eval-desc">点击右侧按钮后，会把所有启用主题下待评的命中论文加入 AI 队列，按实际 token 计费；只在你点击时才会调用付费 AI。预算与单价可在 <a href="/usage">AI 用量</a> 页查看。</p>
+    {% endif %}
+  </div>
+  <form method="post" action="/actions/ai-enqueue" class="inline-action tpd-eval-form">
+    <input type="hidden" name="next_url" value="/topics/{{ topic.id }}">
+    {% if ai_configured and (not evaluate_plan or evaluate_plan.newly_pending > 0) %}
+    <button type="submit" class="btn tpd-eval-btn">评估待评论文（调用付费 AI）</button>
+    {% else %}
+    <button type="submit" class="btn tpd-eval-btn" disabled aria-disabled="true">评估待评论文（调用付费 AI）</button>
+    {% endif %}
+  </form>
+</section>
 
 <section class="stat-grid stat-grid-compact">
   <div class="stat-card stat-card-accent">

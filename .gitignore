@@ -21,6 +21,8 @@ data/
 .venv/
 venv/
 .cache/
+# 本地双端口运行目录：正式版工作树与迭代数据副本（不纳入版本库）
+.worktrees/
 __pycache__/
 *.py[cod]
 .pytest_cache/

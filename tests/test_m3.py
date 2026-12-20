@@ -87,6 +87,11 @@ def test_settings_page_saves_secret_masked_and_keeps_blank(runtime, client):
     assert page.status_code == 200
     assert "sk-super-secret-1234" not in page.text
     assert "••••••••1234" in page.text
+    # local storage/config paths stay in README, never rendered in the settings UI
+    assert str(settings.data_dir) not in page.text
+    assert str(settings.env_file_path) not in page.text
+    assert ".env" not in page.text and "数据目录" not in page.text and "环境文件" not in page.text
+    assert "备份与迁移" in page.text and "高级选项" in page.text and 'id="llm_base_url"' in page.text
     # blank secret field preserves the stored key
     resp2 = client.post("/settings", data={"llm_api_key": "", "llm_model": "deepseek-flash"}, follow_redirects=False)
     assert resp2.status_code == 303
@@ -277,3 +282,66 @@ def test_api_topics_and_read_save_roundtrip(client, runtime):
     assert deep.status_code == 409  # no API key configured
     deleted = client.delete(f"/api/v1/topics/{topic['id']}")
     assert deleted.status_code == 200 and deleted.json()["deleted"] is True
+
+
+def test_saved_favorites_page_and_inplace_read_save_json(client, runtime):
+    # An older paper must still appear in /saved: favorites use the full backfilled window.
+    old_id = _add_paper(runtime, code="mnsc", doi="10.1287/mnsc.2099.5001", title="Saved Older Platform Paper",
+                        abstract="Saved for later.", authors=[("Alice Zhang", "Tianjin University")],
+                        online_date=date(2026, 8, 1))
+    recent_id = _add_paper(runtime, code="opre", doi="10.1287/opre.2099.5002", title="Fresh Inventory Paper",
+                           abstract="Not saved yet.", authors=[("Bob Li", "Fudan University")],
+                           online_date=date(2026, 12, 18))
+    empty = client.get("/saved")
+    assert empty.status_code == 200 and "收藏夹还是空的" in empty.text
+    assert 'href="/saved"' in empty.text and "收藏夹" in empty.text
+    # save the old paper using the normal no-JS form path (redirect)
+    form_save = client.post(f"/papers/{old_id}/save", data={"is_saved": 1, "next_url": "/saved"}, follow_redirects=False)
+    assert form_save.status_code == 303 and form_save.headers["location"] == "/saved"
+    saved = client.get("/saved")
+    assert saved.status_code == 200
+    assert "我的收藏" not in saved.text  # favorites view has its own focused layout, not the home dashboard
+    assert "收藏夹" in saved.text and "Saved Older Platform Paper" in saved.text
+    assert "Fresh Inventory Paper" not in saved.text
+    assert "全部收藏" in saved.text and "浏览论文" in saved.text
+    # global home-dashboard blocks must not leak into the focused favorites view
+    for global_label in ("收录研究论文", "今日新上线", "AI 已速判", "数据最近成功同步", "候选主题", "搜索 / 筛选"):
+        assert global_label not in saved.text, global_label
+    assert "仅统计收藏夹内论文" in saved.text and "来自 1 本期刊" in saved.text
+    # saved-view export links must carry saved=true and the all-time window
+    assert "/export/papers.csv?saved=true&amp;days=all&amp;include_non_research=true" in saved.text
+    # fetch read/save endpoints return JSON and update both counters without redirecting
+    headers = {"X-Requested-With": "fetch", "Accept": "application/json"}
+    saved2 = client.post(f"/papers/{recent_id}/save", data={"is_saved": 1}, headers=headers)
+    assert saved2.status_code == 200
+    payload = saved2.json()
+    assert payload["ok"] is True and payload["saved"] is True and payload["read"] is False
+    assert payload["saved_count"] == 2 and isinstance(payload["unread_count"], int)
+    read = client.post(f"/papers/{recent_id}/read", data={"is_read": 1}, headers=headers)
+    assert read.status_code == 200
+    read_payload = read.json()
+    assert read_payload["read"] is True and read_payload["saved"] is True
+    assert read_payload["unread_count"] == payload["unread_count"] - 1
+    assert read_payload["saved_unread"] == 1 and read_payload["saved_read"] == 1
+    read_tab = client.get("/saved?status=read")
+    assert "Fresh Inventory Paper" in read_tab.text and "Saved Older Platform Paper" not in read_tab.text
+    unread_tab = client.get("/saved?status=unread")
+    assert "Saved Older Platform Paper" in unread_tab.text and "Fresh Inventory Paper" not in unread_tab.text
+    read_export = client.get("/export/papers.csv", params={"saved": "true", "days": "all", "include_non_research": "true", "read_only": "true"})
+    assert "Fresh Inventory Paper" in read_export.text and "Saved Older Platform Paper" not in read_export.text
+    unsave = client.post(f"/papers/{recent_id}/save", data={"is_saved": 0}, headers=headers)
+    payload2 = unsave.json()
+    assert payload2["saved"] is False and payload2["read"] is True and payload2["saved_count"] == 1
+    assert payload2["saved_unread"] == 1 and payload2["saved_read"] == 0
+    unread = client.post(f"/papers/{recent_id}/read", data={"is_read": 0}, headers=headers)
+    assert unread.json()["read"] is False and unread.json()["unread_count"] == payload["unread_count"]
+    missing = client.post("/papers/999999/save", data={"is_saved": 1}, headers=headers)
+    assert missing.status_code == 404 and missing.json()["ok"] is False
+    # after unsaving the fresh paper, /saved contains only the old saved one
+    saved_again = client.get("/saved")
+    assert "Saved Older Platform Paper" in saved_again.text and "Fresh Inventory Paper" not in saved_again.text
+    # vanilla read/save forms still redirect for clients without JavaScript
+    fallback = client.post(f"/papers/{recent_id}/read", data={"is_read": 1, "next_url": "/"}, follow_redirects=False)
+    assert fallback.status_code == 303 and fallback.headers["location"] == "/"
+    js = client.get("/static/app.js")
+    assert js.status_code == 200 and "libraryInfo" in js.text and "data-saved-view" not in js.text

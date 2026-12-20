@@ -1,0 +1,212 @@
+/* 建模速读：原地生成 / 轮询 / 重试 的局部样式。
+ * 仅作用于 [data-deep-read] / .deep-result / .deep-legacy-notice，不覆盖全局 .btn。
+ * 颜色沿用 app.css 的 teal/warm 变量（--accent / --ink / --line / --danger ...）。 */
+
+/* 组件内部统一处理 hidden（避免 display 声明压过 hidden 属性） */
+.deep-read-block [hidden],
+.deep-legacy-notice[hidden] { display: none !important; }
+
+/* ---------- 结果片段（_deep_read_result.html） ---------- */
+.deep-result {
+  animation: deep-result-in .24s ease-out both;
+}
+.deep-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.deep-result-badge { white-space: nowrap; }
+.deep-result .deep-meta { margin-top: 10px; }
+
+@keyframes deep-result-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- CTA：idle / busy / error ---------- */
+.deep-read-panel { scroll-margin-top: 96px; }
+.deep-cta {
+  position: relative;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.deep-cta-copy { min-width: 0; }
+.deep-cta-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.deep-cta-actions .inline-action { display: inline-flex; margin: 0; }
+.deep-submit { min-width: 156px; white-space: nowrap; }
+
+/* 生成中 / 排队中：实线 teal 边框 + 柔和渐变，与顶部的进度提示同一语汇 */
+.deep-cta.is-busy {
+  border-style: solid;
+  border-color: #b7d9d2;
+  background: linear-gradient(120deg, #eef8f6 0%, #fbf8ef 100%);
+  box-shadow: inset 0 0 0 1px rgba(14, 118, 111, .04);
+}
+.deep-cta.is-busy h3 { color: var(--accent-deep); }
+.deep-cta.is-busy .deep-cta-copy p { color: #4d6265; }
+
+/* 生成中按钮：保持可读的禁用态（覆盖 app.css 的 .btn[disabled] 低透明度），并带按钮内小 spinner */
+.deep-cta.is-busy .deep-submit[disabled] {
+  opacity: .9;
+  cursor: progress;
+  background: var(--accent-deep);
+  box-shadow: none;
+  pointer-events: none;
+}
+.deep-cta.is-busy .deep-submit::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 251, 245, .42);
+  border-top-color: #fdfbf5;
+  animation: deep-spin .8s linear infinite;
+}
+
+/* 失败 / 重试：暖红细边 + 淡暖底，按钮仍为可点击的 primary（“重新生成建模速读”） */
+.deep-cta.is-error {
+  border-style: solid;
+  border-color: #e6c4bd;
+  background: linear-gradient(120deg, #fdf4f1 0%, #fbf8ef 100%);
+}
+.deep-cta.is-error h3 { color: #7e2f27; }
+.deep-cta.is-error .deep-submit:not([disabled]) {
+  background: var(--accent);
+  box-shadow: 0 4px 12px rgba(14, 118, 111, .18);
+}
+.deep-cta.is-error .deep-submit:not([disabled]):hover { background: var(--accent-deep); }
+
+/* ---------- 反馈区：状态 / spinner / 刷新链接 / 错误框 ---------- */
+.deep-feedback { margin-top: 10px; }
+.deep-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 0;
+}
+.deep-status {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* 状态文字非空时才占据视觉强调；空字符串时保持 aria-live 节点仍在 DOM 中（不 display:none） */
+.deep-read-block[data-state="queued"] .deep-status,
+.deep-read-block[data-state="running"] .deep-status { color: var(--accent-deep); font-weight: 600; }
+.deep-read-block[data-state="done"] .deep-status { color: var(--ok); font-weight: 700; }
+.deep-read-block[data-state="failed"] .deep-status { color: var(--danger); font-weight: 700; }
+
+.deep-spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(14, 118, 111, .22);
+  border-top-color: var(--accent);
+  animation: deep-spin .8s linear infinite;
+}
+@keyframes deep-spin {
+  to { transform: rotate(360deg); }
+}
+
+.deep-refresh-link {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-deep);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: rgba(14, 118, 111, .35);
+  text-underline-offset: 2px;
+}
+.deep-refresh-link:hover { color: var(--accent); text-decoration-color: currentColor; }
+
+.deep-error {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #e7c2bb;
+  background: var(--danger-soft);
+  color: #7e2f27;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.deep-error-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fffdf8;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+.deep-error-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.deep-error-settings {
+  flex: none;
+  font-weight: 700;
+  color: #7e2f27;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.deep-error-settings:hover { color: var(--danger); }
+
+/* 键盘焦点更清晰（仅增强本组件内的链接/按钮，不改全局 .btn） */
+.deep-submit:focus-visible,
+.deep-config-link:focus-visible,
+.deep-refresh-link:focus-visible,
+.deep-error-settings:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- 移动端 ---------- */
+@media (max-width: 620px) {
+  .deep-cta { padding: 16px; }
+  .deep-cta-actions { width: 100%; justify-content: stretch; }
+  .deep-cta-actions .inline-action { flex: 1 1 auto; display: flex; }
+  .deep-cta-actions .deep-submit,
+  .deep-cta-actions .deep-config-link { width: 100%; min-width: 0; }
+  .deep-result-head { justify-content: flex-start; }
+  .deep-error { padding: 9px 11px; }
+  .deep-error-text { flex-basis: 100%; }
+  .deep-status-row { gap: 6px; }
+}
+
+/* ---------- 减少动态效果：关闭 spinner / 淡入 / 过渡 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .deep-spinner,
+  .deep-cta.is-busy .deep-submit::before {
+    animation: none !important;
+  }
+  .deep-result { animation: none !important; }
+  .deep-cta,
+  .deep-submit { transition: none !important; }
+  /* 不旋转时仍保留环形指示，并用文字“正在生成…”传达状态 */
+  .deep-spinner { opacity: .85; }
+}

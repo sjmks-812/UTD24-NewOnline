@@ -14,7 +14,7 @@
 
 {% if not ai_configured %}
 <div class="notice notice-warn">
-  <strong>尚未配置 DeepSeek API Key</strong>
+        <strong>尚未配置模型 API Key</strong>
   <span>规则初筛、最新清单与状态页仍可正常使用。请先在设置中填入 API Key 后再点击“评估/重试待评论文”。</span>
   <a class="notice-link" href="/settings">前往设置 →</a>
 </div>
@@ -54,7 +54,7 @@
     <span class="budget-spent" style="width: {{ ([usage.spent_cny / usage.budget_cny * 100 if usage.budget_cny > 0 else 0, 100]|min) }}%"></span>
     <span class="budget-reserved" style="width: {{ ([usage.reserved_cny / usage.budget_cny * 100 if usage.budget_cny > 0 else 0, 100]|min) }}%"></span>
   </div>
-  <p class="budget-note">费用依据 DeepSeek 返回的 token 用量与设置中的单价估算（默认按 deepseek-flash 峰时价格保守估算，单位 CNY / 百万 tokens；可在设置中修改）。实际扣费以 DeepSeek 平台账单为准。待评估候选约 {{ pending_approx }} 篇（按“命中但尚无任何主题评分”的论文近似估算）。</p>
+      <p class="budget-note">费用依据模型服务返回的 token 用量与设置中的单价估算（默认参考 deepseek-flash 峰时价格，单位 CNY / 百万 tokens；可在设置中修改）。实际扣费以模型服务商账单为准。待评估候选约 {{ pending_approx }} 篇（按“命中但尚无任何主题评分”的论文近似估算）。</p>
 </section>
 
 <section class="panel">
@@ -85,7 +85,7 @@
     </table>
   </div>
   {% else %}
-  <div class="empty-simple">还没有任何 AI 调用记录。配置 API Key 并创建主题后，命中论文会自动进入评估队列。</div>
+  <div class="empty-simple">还没有任何 AI 调用记录。配置 API Key 并创建主题后，可在主题页点击“保存并评估”或“评估待评论文”；开启自动 AI 速判时，之后新入库且命中主题的论文才会自动进入评估队列。</div>
   {% endif %}
 </section>
 {% endblock %}

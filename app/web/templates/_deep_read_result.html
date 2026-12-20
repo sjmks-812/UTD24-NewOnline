@@ -1,0 +1,43 @@
+{# ------------------------------------------------------------------
+   建模速读结果片段（自包含、无外层包裹）
+   用途：
+     1) paper_detail.html 在已有有效结果（done）时直接 include；
+     2) GET /papers/{id}/deep-read/status 在 state=done 时把本模板渲染为 html 字段，
+        由 deep_read.js 原地写入 #deep-read-panel。
+   入参：
+     deep_read : PaperDeepRead ORM 对象（或含 result_json / model / prompt_version /
+                 generated_at / template_code 属性的对象）
+     tz        : 可选，时区名；缺省回退 Asia/Shanghai（fmt_local 过滤器来自 app/web/routes.py）
+   “基于摘要 · 非全文精读”徽标放在本片段内，因此无论服务端首次渲染还是轮询后
+   由 JS 注入，徽标都会随结果一起出现（JS 仍会把 [data-deep-badge] 的 hidden 置 false）。
+-------------------------------------------------------------------- #}
+{% set dr = deep_read %}
+{% set d = dr.result_json or {} %}
+<div class="deep-result" data-deep-result>
+  <div class="deep-result-head">
+    <span class="coming-badge soft deep-result-badge" data-deep-badge>基于摘要 · 非全文精读</span>
+  </div>
+  <div class="deep-grid">
+    <div class="deep-item deep-item-wide"><span class="deep-label">一句话总结</span><p>{{ d.summary }}</p></div>
+    <div class="deep-item"><span class="deep-label">研究问题</span><p>{{ d.research_question }}</p></div>
+    <div class="deep-item"><span class="deep-label">动机</span><p>{{ d.motivation }}</p></div>
+    <div class="deep-item"><span class="deep-label">方法与模型</span><p>{{ d.method_model }}</p></div>
+    <div class="deep-item"><span class="deep-label">数据 / 实验 / 求解</span><p>{{ d.data_or_experiment }}</p></div>
+    <div class="deep-item"><span class="deep-label">主要发现</span><p>{{ d.main_findings }}</p></div>
+    <div class="deep-item"><span class="deep-label">主要贡献</span><p>{{ d.contributions }}</p></div>
+    <div class="deep-item"><span class="deep-label">潜在关联主题</span><p>{{ d.related_topics }}</p></div>
+    <div class="deep-item deep-item-wide">
+      <span class="deep-label">摘要未说明，需读全文确认</span>
+      {% if d.unknowns_from_abstract %}
+      <ul class="deep-list">{% for item in d.unknowns_from_abstract %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% else %}<p>—</p>{% endif %}
+    </div>
+    {% if d.evidence_quotes %}
+    <div class="deep-item deep-item-wide">
+      <span class="deep-label">摘要原文依据</span>
+      <ul class="quote-list">{% for q in d.evidence_quotes %}<li>“{{ q }}”</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+  <p class="ai-meta-line deep-meta">模型：{{ dr.model }} · 提示词 {{ dr.prompt_version }} · {{ dr.generated_at | fmt_local(tz | default('Asia/Shanghai', true)) }} · 模板 {{ dr.template_code }}</p>
+</div>

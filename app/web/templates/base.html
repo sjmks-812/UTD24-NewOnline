@@ -6,8 +6,10 @@
   <title>{% block title %}最新论文{% endblock %} · {{ app_name }}</title>
   <link rel="stylesheet" href="/static/app.css">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  {% block head %}{% endblock %}
 </head>
-<body>
+<body data-saved-view="{{ 'true' if saved_only is defined and saved_only else 'false' }}" data-unread-view="{{ 'true' if unread_only is defined and unread_only else 'false' }}" data-read-view="{{ 'true' if read_only is defined and read_only else 'false' }}" data-home-view="{{ home_view|default('') }}" data-queue-recent="{{ 'true' if view is defined and view == 'recommended' and days_param is defined and days_param != 'all' else 'false' }}">
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="/">
@@ -18,18 +20,32 @@
         </span>
       </a>
       <nav class="main-nav" aria-label="主导航">
-        <a href="/" class="nav-link{% if active_nav == 'papers' %} active{% endif %}">最新论文</a>
-        <a href="/analytics" class="nav-link{% if active_nav == 'analytics' %} active{% endif %}">检索统计</a>
-        <a href="/topics" class="nav-link{% if active_nav == 'topics' %} active{% endif %}">主题清单</a>
-        <a href="/digests" class="nav-link{% if active_nav == 'digests' %} active{% endif %}">周报</a>
-        <a href="/usage" class="nav-link{% if active_nav == 'usage' %} active{% endif %}">AI 用量</a>
-        <a href="/status" class="nav-link{% if active_nav == 'status' %} active{% endif %}">运行状态</a>
-        <a href="/settings" class="nav-link{% if active_nav == 'settings' %} active{% endif %}">设置</a>
+        <div class="nav-primary">
+          <a href="/" class="nav-link{% if active_nav == 'papers' %} active{% endif %}"{% if active_nav == 'papers' %} aria-current="page"{% endif %}>论文</a>
+          <a href="/saved" class="nav-link{% if active_nav == 'saved' %} active{% endif %}"{% if active_nav == 'saved' %} aria-current="page"{% endif %}>收藏夹</a>
+          <a href="/topics" class="nav-link{% if active_nav in ['topics', 'digests'] %} active{% endif %}"{% if active_nav == 'topics' %} aria-current="page"{% endif %}>主题与推送</a>
+          <a href="/analytics" class="nav-link{% if active_nav == 'analytics' %} active{% endif %}"{% if active_nav == 'analytics' %} aria-current="page"{% endif %}>统计分析</a>
+        </div>
+        <details class="nav-more"{% if active_nav in ['digests', 'usage', 'status', 'settings', 'onboarding'] %} open{% endif %}>
+          <summary class="nav-link nav-more-toggle{% if active_nav in ['usage', 'status', 'settings'] %} active{% endif %}">更多<svg class="nav-caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.4 4.4 6 8l3.6-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="nav-menu">
+            <a href="/digests" class="nav-menu-link{% if active_nav == 'digests' %} active{% endif %}"{% if active_nav == 'digests' %} aria-current="page"{% endif %}>每周邮件</a>
+            <a href="/usage" class="nav-menu-link{% if active_nav == 'usage' %} active{% endif %}"{% if active_nav == 'usage' %} aria-current="page"{% endif %}>AI 用量与预算</a>
+            <a href="/status" class="nav-menu-link{% if active_nav == 'status' %} active{% endif %}"{% if active_nav == 'status' %} aria-current="page"{% endif %}>运行状态</a>
+            <a href="/settings" class="nav-menu-link{% if active_nav == 'settings' %} active{% endif %}"{% if active_nav == 'settings' %} aria-current="page"{% endif %}>设置</a>
+            <a href="/onboarding" class="nav-menu-link{% if active_nav == 'onboarding' %} active{% endif %}"{% if active_nav == 'onboarding' %} aria-current="page"{% endif %}>使用引导{% if onboarding is defined and not onboarding.complete %} <span class="menu-progress">{{ onboarding.done }}/{{ onboarding.total }}</span>{% endif %}</a>
+          </div>
+        </details>
+        {% if onboarding is defined and not onboarding.complete %}
+        <a class="onboarding-chip{% if active_nav == 'onboarding' %} active{% endif %}" href="/onboarding" title="完成首次使用引导">
+          <span class="onboarding-chip-dot" aria-hidden="true"></span>开始使用 <strong>{{ onboarding.done }}/{{ onboarding.total }}</strong>
+        </a>
+        {% endif %}
       </nav>
     </div>
   </header>
 
-  <main class="container page-shell">
+  <main id="main-content" class="container page-shell">
     {% block content %}{% endblock %}
   </main>
 
@@ -39,5 +55,8 @@
       <span>公开学术元数据来自 Crossref、OpenAlex 与出版社 RSS · 仅用于个人科研追踪 · <a href="/status">数据源与运行状态</a></span>
     </div>
   </footer>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/app.js" defer></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -5,14 +5,14 @@
   <div class="hero-copy">
     <p class="eyebrow">TOPIC WATCHLISTS <span class="eyebrow-dot">·</span> KEYWORD PREFILTER</p>
     <h1>候选主题清单</h1>
-    <p class="hero-lede">每个主题是一份小型“关注雷达”：关键词负责初筛召回，DeepSeek 再依据主题描述给出相关度与理由。</p>
+    <p class="hero-lede">每个主题是一份小型“关注雷达”：关键词负责初筛召回，AI 模型再依据主题描述给出相关度与理由。</p>
   </div>
-  <div class="hero-actions"><a class="btn btn-primary" href="/topics/new">＋ 新建主题</a></div>
+  <div class="hero-actions"><a class="btn btn-ghost" href="/digests">查看每周邮件</a><a class="btn btn-primary" href="/topics/new">＋ 新建主题</a></div>
 </section>
 
 {% if not ai_configured %}
 <div class="notice notice-warn">
-  <strong>尚未配置 DeepSeek API Key</strong>
+        <strong>尚未配置模型 API Key</strong>
   <span>关键词规则初筛仍然可用；配置 API Key 后才会生成 TL;DR、相关度与理由。</span>
   <a class="notice-link" href="/usage">查看 AI 用量 →</a>
 </div>
@@ -57,7 +57,7 @@
   <h2>主题是怎么工作的</h2>
   <div class="source-grid source-grid-3">
     <div><strong>① 关键词初筛（不花钱）</strong><p>在标题与摘要中匹配“包含关键词”中的任意一个，并排除任一“排除关键词”；未命中不会送 AI。</p></div>
-    <div><strong>② AI 相关度（受预算约束）</strong><p>每篇命中论文与它命中的所有启用主题一起送给 DeepSeek；返回中文 TL;DR、内容/方法标签，以及每个主题 0–100 分和理由。</p></div>
+        <div><strong>② AI 相关度（受预算约束）</strong><p>每篇命中论文与它命中的所有启用主题一起送给配置的模型服务；返回中文 TL;DR、内容/方法标签，以及每个主题 0–100 分和理由。</p></div>
     <div><strong>③ 阈值与推送</strong><p>主题的“推送阈值”用于“只看达标推荐”和周报精选，不会触发重新评分。相关度只是筛选辅助，不是学术评价。</p></div>
   </div>
 </section>

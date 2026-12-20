@@ -4,9 +4,10 @@ import math
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 
@@ -16,6 +17,8 @@ from app.jobs.dispatch import enqueue_backfill, enqueue_immediate_daily
 from app.papers.repository import (
     get_feed_stats,
     get_paper,
+    get_queue_counts,
+    get_saved_stats,
     list_papers,
     list_recent_jobs,
 )
@@ -97,6 +100,31 @@ def _rt(request: Request) -> Runtime:
     return request.app.state.runtime
 
 
+def _safe_next(next_url: str, fallback: str = "/") -> str:
+    candidate = (next_url or "").strip()
+    if candidate.startswith("/") and not candidate.startswith("//"):
+        return candidate
+    return fallback
+
+
+def _onboarding_progress(rt: Runtime) -> dict[str, Any]:
+    """Lightweight progress for the global navigation; full steps live on /onboarding."""
+    today = local_today(rt.settings.timezone)
+    with rt.session() as session:
+        stats = get_feed_stats(session, today=today)
+        active_topics = rt.topics.list_topics(session, active_only=True) if rt.topics is not None else []
+    done = sum(
+        [
+            bool(rt.ai.configured if rt.ai is not None else False),
+            bool(active_topics),
+            bool(rt.mailer.is_configured() if rt.mailer is not None else False),
+            stats.total_research > 0,
+        ]
+    )
+    total = 4
+    return {"done": done, "total": total, "complete": done == total}
+
+
 def _base_context(request: Request, rt: Runtime, *, active_nav: str) -> dict[str, Any]:
     return {
         "request": request,
@@ -105,6 +133,7 @@ def _base_context(request: Request, rt: Runtime, *, active_nav: str) -> dict[str
         "app_version": rt.settings.app_version,
         "active_nav": active_nav,
         "tz": rt.settings.timezone,
+        "onboarding": _onboarding_progress(rt),
     }
 
 
@@ -112,27 +141,22 @@ def _base_context(request: Request, rt: Runtime, *, active_nav: str) -> dict[str
 def paper_list(
     request: Request,
     journal: str = "",
-    days: str = "30",
+    days: str = "",
     include_non_research: bool = False,
     q: str = "",
     topic: str = "",
     unread: bool = False,
     saved: bool = False,
     recommended: bool = False,
-    sort: str = "latest",
+    include_read: bool = False,
+    sort: str = "",
     page: int = 1,
+    view: str = "",
+    low: bool = False,
 ) -> HTMLResponse:
+    """Task-first home: recommendation queue, today, all papers, or low-score cleanup."""
     rt = _rt(request)
     today = local_today(rt.settings.timezone)
-    if days in {"", "all", "0"}:
-        days_value: int | None = None
-        days_param = "all"
-    else:
-        try:
-            days_value = max(1, int(days))
-        except ValueError:
-            days_value = 30
-        days_param = str(days_value)
     page = max(page, 1)
     selected_journal = journal.strip()
     search_text = q.strip()[:200]
@@ -140,45 +164,121 @@ def paper_list(
         selected_topic = int(topic) if topic else None
     except ValueError:
         selected_topic = None
-    sort_value = "relevance" if sort == "relevance" and selected_topic is not None else "latest"
+    raw_view = (view or "").strip().lower()
+    legacy_filter_keys = {
+        "q", "journal", "topic", "days", "unread", "saved", "recommended",
+        "include_non_research", "include_read", "sort",
+    }
+    legacy_filters_present = any(key in request.query_params for key in legacy_filter_keys)
+
     with rt.session() as session:
         stats = get_feed_stats(session, today=today)
         journals = list_journals(session)
         tracked_journals = [j for j in journals if j.is_tracked]
         active_topics = rt.topics.list_topics(session, active_only=True) if rt.topics is not None else []
+        ai_configured = rt.ai.configured if rt.ai is not None else False
+        recommended_ready = bool(active_topics and ai_configured)
+
+        if raw_view in {"recommended", "today", "all", "low"}:
+            chosen_view = raw_view
+        elif low:
+            chosen_view = "low"
+        elif recommended:
+            chosen_view = "recommended"
+        elif raw_view:
+            chosen_view = "all"
+        elif legacy_filters_present:
+            chosen_view = "all"
+        elif recommended_ready:
+            chosen_view = "recommended"
+        else:
+            chosen_view = "all"
+
+        # Resolve the task-specific defaults. Recommended starts with unread items
+        # from the last 30 days; "all" is the full archive, not a hidden 30-day slice.
+        if chosen_view == "recommended":
+            if days in {"all", "0"}:
+                days_value: int | None = None
+                days_param = "all"
+            elif days in {"", "30"}:
+                days_value, days_param = 30, "30"
+            else:
+                try:
+                    days_value = max(1, int(days))
+                    days_param = str(days_value)
+                except ValueError:
+                    days_value, days_param = 30, "30"
+        elif chosen_view == "all":
+            if days in {"", "all", "0"}:
+                days_value, days_param = None, "all"
+            else:
+                try:
+                    days_value = max(1, int(days))
+                    days_param = str(days_value)
+                except ValueError:
+                    days_value, days_param = None, "all"
+        elif chosen_view == "today":
+            days_value, days_param = 1, "1"
+        else:
+            days_value, days_param = None, "all"
+
+        if chosen_view == "recommended":
+            recommended_only = True
+            unread_only = not include_read
+            saved_only = False
+            low_score_only = False
+            sort_value = "latest" if sort == "latest" else "relevance"
+            include_non_research = False
+        elif chosen_view == "today":
+            recommended_only = False
+            unread_only = False
+            saved_only = False
+            low_score_only = False
+            sort_value = "latest"
+            include_non_research = False
+        elif chosen_view == "low":
+            recommended_only = False
+            unread_only = True
+            saved_only = False
+            low_score_only = True
+            sort_value = "relevance" if sort == "relevance" else "latest"
+            include_non_research = False
+        else:
+            recommended_only = bool(recommended)
+            unread_only = bool(unread)
+            saved_only = bool(saved)
+            low_score_only = False
+            sort_value = "relevance" if sort == "relevance" else "latest"
+
+        query_kwargs: dict[str, Any] = {
+            "journal_code": selected_journal or None,
+            "days": days_value,
+            "today": today,
+            "include_non_research": include_non_research,
+            "q": search_text or None,
+            "unread_only": unread_only,
+            "saved_only": saved_only,
+            "topic_id": selected_topic,
+            "recommended_only": recommended_only,
+            "low_score_only": low_score_only,
+            "sort": sort_value,
+        }
         items, total = list_papers(
             session,
-            journal_code=selected_journal or None,
-            days=days_value,
-            today=today,
-            include_non_research=include_non_research,
             page=page,
             page_size=PAGE_SIZE,
-            q=search_text or None,
-            unread_only=unread,
-            saved_only=saved,
-            topic_id=selected_topic,
-            recommended_only=recommended,
-            sort=sort_value,
+            **query_kwargs,
         )
         total_pages = max(1, math.ceil(total / PAGE_SIZE))
         if page > total_pages and total > 0:
             page = total_pages
             items, total = list_papers(
                 session,
-                journal_code=selected_journal or None,
-                days=days_value,
-                today=today,
-                include_non_research=include_non_research,
                 page=page,
                 page_size=PAGE_SIZE,
-                q=search_text or None,
-                unread_only=unread,
-                saved_only=saved,
-                topic_id=selected_topic,
-                recommended_only=recommended,
-                sort=sort_value,
+                **query_kwargs,
             )
+        queue_counts = get_queue_counts(session, today=today, recent_days=30)
         recent_jobs = list_recent_jobs(session, limit=5)
         active_job = next((j for j in recent_jobs if j.status in {"queued", "running"}), None)
         job_view = None
@@ -192,10 +292,62 @@ def paper_list(
                 "progress": active_job.progress_json or {},
                 "attempts": active_job.attempts,
             }
+
+        filter_active_count = sum(
+            [
+                bool(selected_journal),
+                bool(selected_topic),
+                bool(include_non_research),
+                bool(include_read and chosen_view == "recommended"),
+                bool(unread_only and chosen_view == "all"),
+                bool(saved_only),
+                bool(sort_value == "latest" and chosen_view == "recommended"),
+                bool(sort_value == "relevance" and chosen_view == "all"),
+            ]
+        )
+        export_params: dict[str, str] = {"days": days_param}
+        if include_non_research:
+            export_params["include_non_research"] = "true"
+        if search_text:
+            export_params["q"] = search_text
+        if selected_journal:
+            export_params["journal"] = selected_journal
+        if selected_topic is not None:
+            export_params["topic"] = str(selected_topic)
+        if unread_only:
+            export_params["unread"] = "true"
+        if saved_only:
+            export_params["saved"] = "true"
+        if recommended_only:
+            export_params["recommended"] = "true"
+
+        if chosen_view == "recommended":
+            queue_kicker = "TODAY'S READING"
+            queue_title = "为你推荐"
+            queue_lede = (
+                "先读最值得看的。这里默认只保留未读、达到主题阈值的论文；"
+                "读完标为已读，不感兴趣的直接移出队列。"
+                if recommended_ready
+                else "推荐队列需要至少一个启用主题和可用的模型 API Key。先完成这两步，系统才能给出相关度与 TL;DR。"
+            )
+        elif chosen_view == "today":
+            queue_kicker = "JUST ONLINE"
+            queue_title = "今日新上线"
+            queue_lede = "今天刚上线的 UTD24 论文。先扫标题与 AI 速判，再决定是否展开摘要或细读原文。"
+        elif chosen_view == "low":
+            queue_kicker = "CANDIDATE CLEANUP"
+            queue_title = "低分候选"
+            queue_lede = "这些论文通过了关键词初筛，但 AI 判断相关度低于各主题阈值。确认不需要后勾选并批量标为已读，清出候选队列。"
+        else:
+            queue_kicker = "LITERATURE ARCHIVE"
+            queue_title = "全部论文"
+            queue_lede = "已回溯的全部研究型论文。找某一篇就用上方搜索；只想看今天该读什么，回到「为你推荐」。"
+
         context = _base_context(request, rt, active_nav="papers")
         context.update(
             {
                 "stats": stats,
+                "queue_counts": queue_counts,
                 "papers": items,
                 "journals": tracked_journals,
                 "selected_journal": selected_journal,
@@ -204,21 +356,94 @@ def paper_list(
                 "q_value": search_text,
                 "selected_topic": selected_topic or "",
                 "active_topics": active_topics,
-                "unread_only": unread,
-                "saved_only": saved,
-                "recommended_only": recommended,
+                "unread_only": unread_only,
+                "saved_only": saved_only,
+                "recommended_only": recommended_only,
+                "include_read": include_read,
+                "low_score_only": low_score_only,
+                "view": chosen_view,
+                "home_view": chosen_view,
                 "sort": sort_value,
                 "total": total,
                 "page": page,
                 "total_pages": total_pages,
                 "today": today,
+                "queue_kicker": queue_kicker,
+                "queue_title": queue_title,
+                "queue_lede": queue_lede,
+                "recommended_ready": recommended_ready,
+                "filters_open": filter_active_count > 0,
+                "filter_active_count": filter_active_count,
+                "export_query": urlencode(export_params),
+                "show_export": chosen_view != "low",
+                "low_unread": queue_counts.low_unread,
                 "latest_success_label": _fmt_local(stats.latest_success_at, rt.settings.timezone),
                 "active_job": job_view,
-                "ai_configured": rt.ai.configured if rt.ai is not None else False,
+                "ai_configured": ai_configured,
                 "ai_auto_enabled": rt.settings.ai_auto_enabled,
             }
         )
         return templates.TemplateResponse(request, "index.html", context)
+
+
+@router.get("/saved", response_class=HTMLResponse, name="saved_list")
+def saved_list(
+    request: Request,
+    status: str = "",
+    q: str = "",
+    page: int = 1,
+) -> HTMLResponse:
+    """Focused reading-list view: only favorite papers, with favorites-only stats."""
+    rt = _rt(request)
+    today = local_today(rt.settings.timezone)
+    status_value = status if status in {"unread", "read"} else "all"
+    search_text = q.strip()[:200]
+    page = max(page, 1)
+    with rt.session() as session:
+        saved_stats = get_saved_stats(session)
+        query = {
+            "days": None,
+            "today": today,
+            "include_non_research": True,
+            "page_size": PAGE_SIZE,
+            "q": search_text or None,
+            "unread_only": status_value == "unread",
+            "read_only": status_value == "read",
+            "saved_only": True,
+        }
+        items, total = list_papers(session, page=page, **query)
+        total_pages = max(1, math.ceil(total / PAGE_SIZE))
+        if page > total_pages and total > 0:
+            page = total_pages
+            items, total = list_papers(session, page=page, **query)
+    export_params: dict[str, str] = {
+        "saved": "true",
+        "days": "all",
+        "include_non_research": "true",
+    }
+    if search_text:
+        export_params["q"] = search_text
+    if status_value == "unread":
+        export_params["unread"] = "true"
+    elif status_value == "read":
+        export_params["read_only"] = "true"
+    context = _base_context(request, rt, active_nav="saved")
+    context.update(
+        {
+            "papers": items,
+            "saved_stats": saved_stats,
+            "status": status_value,
+            "saved_only": True,
+            "unread_only": status_value == "unread",
+            "read_only": status_value == "read",
+            "q_value": search_text,
+            "total": total,
+            "page": page,
+            "total_pages": total_pages,
+            "export_query": urlencode(export_params),
+        }
+    )
+    return templates.TemplateResponse(request, "saved.html", context)
 
 
 @router.get("/papers/{paper_id}", response_class=HTMLResponse, name="paper_detail")
@@ -244,6 +469,11 @@ def paper_detail(request: Request, paper_id: int) -> HTMLResponse:
             if rt.topics is not None
             else []
         )
+        # Deep-read state helper lives with the other deep-read routes to keep
+        # status rendering and page rendering on the same definition.
+        from app.web.topic_routes import paper_deep_context
+
+        deep_context = paper_deep_context(rt, session, paper)
         context = _base_context(request, rt, active_nav="papers")
         context.update(
             {
@@ -256,7 +486,51 @@ def paper_detail(request: Request, paper_id: int) -> HTMLResponse:
                 "notice": request.query_params.get("notice"),
             }
         )
+        context.update(deep_context)
         return templates.TemplateResponse(request, "paper_detail.html", context)
+
+
+@router.post("/papers/batch-read", name="batch_read")
+async def batch_read(request: Request) -> Any:
+    """Mark several papers read in one transaction (used by the low-score cleanup queue)."""
+    rt = _rt(request)
+    form = await request.form()
+    raw_ids = form.getlist("paper_ids")
+    paper_ids: list[int] = []
+    for raw in raw_ids:
+        try:
+            paper_ids.append(int(str(raw)))
+        except (TypeError, ValueError):
+            continue
+    try:
+        is_read = bool(int(str(form.get("is_read", "1"))))
+    except (TypeError, ValueError):
+        is_read = True
+    updated = rt.library.set_read_many(paper_ids, is_read) if rt.library is not None and paper_ids else 0
+    wants_json = (
+        request.headers.get("x-requested-with", "").lower() == "fetch"
+        or "application/json" in request.headers.get("accept", "").lower()
+    )
+    if wants_json:
+        today = local_today(rt.settings.timezone)
+        with rt.session() as session:
+            stats = get_feed_stats(session, today=today)
+            saved_stats = get_saved_stats(session)
+            queue_counts = get_queue_counts(session, today=today, recent_days=30)
+        return JSONResponse(
+            {
+                "ok": True,
+                "updated": updated,
+                "read": is_read,
+                "unread_count": stats.unread_count,
+                "saved_count": stats.saved_count,
+                "saved_unread": saved_stats.unread,
+                "saved_read": saved_stats.read,
+                "queue_recommended": queue_counts.recommended_unread_recent,
+                "queue_low": queue_counts.low_unread,
+            }
+        )
+    return RedirectResponse(url=_safe_next(str(form.get("next_url") or "/")), status_code=303)
 
 
 @router.get("/status", response_class=HTMLResponse, name="status")

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}收藏夹{% endblock %}
+{% block content %}
+{% set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+<section class="saved-head">
+  <div class="saved-head-copy">
+    <p class="eyebrow">READING LIST <span class="eyebrow-dot">·</span> SAVED FOR LATER</p>
+    <h1>收藏夹</h1>
+    <p class="saved-lede">把想回头细读的论文收在这里。收藏默认覆盖全部已回溯时间，不会因超过 30 天而消失；随时可以取消收藏。</p>
+  </div>
+  <div class="saved-head-actions">
+    <a class="btn btn-ghost" href="/?view=all">← 浏览论文</a>
+  </div>
+</section>
+
+{% if saved_stats.total == 0 %}
+<section class="saved-empty">
+  <div class="saved-empty-mark" aria-hidden="true">☆</div>
+  <h2>收藏夹还是空的</h2>
+  <p>在论文卡片或详情页点击 <strong>☆ 收藏</strong>，想稍后细读的文章就会出现在这里；这里只展示你主动收藏的论文，不会混入全站统计与筛选面板。</p>
+  <a class="btn btn-primary" href="/?view=all">去论文页看看 →</a>
+</section>
+{% else %}
+
+<section class="saved-summary" aria-label="收藏概览">
+  <div class="saved-summary-main">
+    <div class="saved-count-block">
+      <strong class="saved-count-num" data-count="saved-total">{{ saved_stats.total }}</strong>
+      <span class="saved-count-label">篇收藏</span>
+    </div>
+    <div class="saved-progress">
+      <div class="saved-progress-line">
+        <span>已读 <strong data-count="saved-read">{{ saved_stats.read }}</strong> / <span data-count="saved-total">{{ saved_stats.total }}</span></span>
+        <span>未读 <strong data-count="saved-unread">{{ saved_stats.unread }}</strong> 篇</span>
+      </div>
+      <div class="saved-progress-track"><span data-saved-progress style="width: {{ (saved_stats.read / saved_stats.total * 100) | round(1) if saved_stats.total else 0 }}%"></span></div>
+      <p class="saved-progress-note">来自 {{ saved_stats.journals }} 本期刊 · 按上线日期最新优先 · 仅统计收藏夹内论文</p>
+    </div>
+  </div>
+  <div class="saved-summary-actions">
+    <a class="btn btn-ghost" href="/export/papers.csv?{{ export_query }}">导出 CSV</a>
+    <a class="btn btn-ghost" href="/export/papers.bib?{{ export_query }}">导出 BibTeX</a>
+  </div>
+</section>
+
+<section class="saved-toolbar" aria-label="收藏夹筛选">
+  <div class="segmented saved-tabs" role="tablist" aria-label="阅读状态">
+    <a class="segment{% if status not in ['unread', 'read'] %} active{% endif %}" href="/saved{% if q_value %}?q={{ q_value|urlencode }}{% endif %}">全部 <span class="tab-count">{{ saved_stats.total }}</span></a>
+    <a class="segment{% if status == 'unread' %} active{% endif %}" href="/saved?status=unread{% if q_value %}&q={{ q_value|urlencode }}{% endif %}">未读 <span class="tab-count">{{ saved_stats.unread }}</span></a>
+    <a class="segment{% if status == 'read' %} active{% endif %}" href="/saved?status=read{% if q_value %}&q={{ q_value|urlencode }}{% endif %}">已读 <span class="tab-count">{{ saved_stats.read }}</span></a>
+  </div>
+  <form method="get" action="/saved" class="saved-search" role="search">
+    {% if status in ['unread', 'read'] %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <input type="search" name="q" value="{{ q_value }}" placeholder="在收藏中搜索标题、作者、摘要…" aria-label="在收藏中搜索" maxlength="200">
+    <button type="submit" class="btn btn-ghost">搜索</button>
+    {% if q_value %}<a class="saved-clear" href="/saved{% if status in ['unread', 'read'] %}?status={{ status }}{% endif %}">清除搜索</a>{% endif %}
+  </form>
+</section>
+
+<div class="result-line saved-result-line">
+  <span>
+    {% if q_value %}搜索“{{ q_value }}” · {% endif %}
+    {% if status == 'unread' %}未读收藏{% elif status == 'read' %}已读收藏{% else %}全部收藏{% endif %}：<strong data-count="total">{{ total }}</strong> 篇
+  </span>
+  <span>第 {{ page }} / {{ total_pages }} 页</span>
+</div>
+
+<section class="paper-list saved-list" aria-label="收藏论文列表">
+  {% for paper in papers %}
+    {% include "_paper_card.html" %}
+  {% else %}
+  <div class="empty-state saved-filter-empty">
+    <div class="empty-mark" aria-hidden="true">◇</div>
+    <h3>没有符合条件的收藏</h3>
+    <p>{% if q_value %}试试缩短搜索词，或<a href="/saved{% if status in ['unread', 'read'] %}?status={{ status }}{% endif %}">清除搜索</a>。{% else %}当前状态下暂时没有论文；可以切换到<a href="/saved">全部收藏</a>查看其余文章。{% endif %}</p>
+  </div>
+  {% endfor %}
+</section>
+
+{% if total_pages > 1 %}
+<nav class="pagination" aria-label="分页">
+  {% if page > 1 %}<a class="page-link" href="{{ request.url.include_query_params(page=page-1) }}">← 上一页</a>{% else %}<span class="page-link disabled">← 上一页</span>{% endif %}
+  <span class="page-current">第 {{ page }} / {{ total_pages }} 页</span>
+  {% if page < total_pages %}<a class="page-link" href="{{ request.url.include_query_params(page=page+1) }}">下一页 →</a>{% else %}<span class="page-link disabled">下一页 →</span>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

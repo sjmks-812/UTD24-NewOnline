@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -22,7 +23,12 @@ class LLMResult:
 
 
 class DeepSeekClient:
-    """Minimal OpenAI-compatible chat-completions client for DeepSeek."""
+    """Minimal OpenAI-compatible chat-completions client.
+
+    The class name is kept for backwards compatibility. Any service exposing
+    ``{base_url}/chat/completions`` with the OpenAI request/response shape can
+    be used; DeepSeek-only request fields are sent only to DeepSeek's endpoint.
+    """
 
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -38,9 +44,10 @@ class DeepSeekClient:
         timeout: float | None = None,
     ) -> LLMResult:
         if not self.settings.llm_api_key.strip():
-            raise LLMError("未配置 DeepSeek API Key", code="not_configured", retryable=False)
+            raise LLMError("未配置模型 API Key", code="not_configured", retryable=False)
         base = self.settings.llm_base_url.rstrip("/")
         url = base + "/chat/completions"
+        deepseek_endpoint = _is_deepseek_endpoint(base)
         payload: dict = {
             "model": model,
             "messages": [
@@ -50,9 +57,12 @@ class DeepSeekClient:
             "max_tokens": max_tokens,
             "stream": False,
             "response_format": {"type": "json_object"},
-            "thinking": {"type": "enabled" if self.settings.llm_thinking_enabled else "disabled"},
         }
-        if not self.settings.llm_thinking_enabled:
+        # `thinking` is a DeepSeek-specific field; other OpenAI-compatible
+        # providers may reject unknown parameters. Only send it to DeepSeek.
+        if deepseek_endpoint:
+            payload["thinking"] = {"type": "enabled" if self.settings.llm_thinking_enabled else "disabled"}
+        if not (deepseek_endpoint and self.settings.llm_thinking_enabled):
             payload["temperature"] = temperature
         headers = {
             "Authorization": f"Bearer {self.settings.llm_api_key}",
@@ -66,9 +76,9 @@ class DeepSeekClient:
             ) as client:
                 response = await client.post(url, json=payload, headers=headers)
         except httpx.TimeoutException as exc:
-            raise LLMError(f"DeepSeek 请求超时：{exc}", code="timeout", retryable=True) from exc
+            raise LLMError(f"模型服务请求超时：{exc}", code="timeout", retryable=True) from exc
         except httpx.HTTPError as exc:
-            raise LLMError(f"DeepSeek 网络错误：{exc}", code="network", retryable=True) from exc
+            raise LLMError(f"模型服务网络错误：{exc}", code="network", retryable=True) from exc
 
         status = response.status_code
         if status != 200:
@@ -85,7 +95,7 @@ class DeepSeekClient:
                 code = "bad_request"
             detail = (response.text or "")[:400].replace("\n", " ")
             raise LLMError(
-                f"DeepSeek HTTP {status} ({code}): {detail}",
+                f"模型服务 HTTP {status} ({code}): {detail}",
                 code=code,
                 retryable=retryable,
                 status_code=status,
@@ -93,10 +103,10 @@ class DeepSeekClient:
         try:
             data = response.json()
         except ValueError as exc:
-            raise LLMError("DeepSeek 返回了无法解析的响应", code="invalid_response", retryable=True) from exc
+            raise LLMError("模型服务返回了无法解析的响应", code="invalid_response", retryable=True) from exc
         choices = data.get("choices") or []
         if not choices:
-            raise LLMError("DeepSeek 响应缺少 choices", code="invalid_response", retryable=True)
+            raise LLMError("模型服务响应缺少 choices", code="invalid_response", retryable=True)
         message = choices[0].get("message") or {}
         content = message.get("content") or ""
         usage = data.get("usage") or {}
@@ -109,10 +119,19 @@ class DeepSeekClient:
             finish_reason=choices[0].get("finish_reason"),
         )
         logger.info(
-            "DeepSeek call ok model=%s prompt_tokens=%s completion_tokens=%s finish=%s",
+            "LLM call ok model=%s prompt_tokens=%s completion_tokens=%s finish=%s",
             result.model, result.prompt_tokens, result.completion_tokens, result.finish_reason,
         )
         return result
+
+
+def _is_deepseek_endpoint(base_url: str) -> bool:
+    """True only for DeepSeek's own API hosts (not arbitrary compatible proxies)."""
+    try:
+        host = (urlsplit(base_url).hostname or "").lower()
+    except ValueError:
+        return False
+    return host == "deepseek.com" or host.endswith(".deepseek.com")
 
 
 def _as_int(value: object | None) -> int | None:

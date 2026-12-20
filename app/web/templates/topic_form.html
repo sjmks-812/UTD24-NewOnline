@@ -1,18 +1,25 @@
 {% extends "base.html" %}
 {% block title %}{% if is_edit %}编辑主题{% else %}新建主题{% endif %}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/topic_form.css">{% endblock %}
 {% block content %}
+{% set eval_ready = ai_configured and preview and preview.newly_pending > 0 %}
 <div class="form-wrap">
   <a class="back-link" href="/topics">← 返回主题清单</a>
-  <section class="form-card">
+  <section class="form-card tpf-card">
     <p class="eyebrow">{% if is_edit %}EDIT TOPIC{% else %}NEW TOPIC{% endif %}</p>
     <h1 class="form-title">{% if is_edit %}编辑候选主题{% else %}新建候选主题{% endif %}</h1>
-    <p class="form-lede">方向未收敛没关系：先用宽一点的描述与关键词找信号，之后随时可以改。</p>
+    <p class="form-lede">方向未收敛没关系：先用宽一点的描述与关键词找信号，之后随时可以改。<strong>保存规则</strong>和<strong>开始评估</strong>是两件事——保存不会自动调用 AI，也不会产生费用。</p>
 
     {% if error %}
-    <div class="notice notice-error"><strong>保存失败</strong><span>{{ error }}</span></div>
+    <div class="notice notice-error" role="alert"><strong>保存失败</strong><span>{{ error }}</span></div>
+    {% endif %}
+    {% if preview_error %}
+    <div class="notice notice-error" role="alert"><strong>无法预览</strong><span>{{ preview_error }}。修正后可在下方重新预览；保存前仍会按规则初筛。</span></div>
     {% endif %}
 
-    <form method="post" action="{% if is_edit %}/topics/{{ topic.id }}{% else %}/topics{% endif %}" class="topic-form">
+    <form method="post" action="{% if is_edit %}/topics/{{ topic.id }}{% else %}/topics{% endif %}" class="topic-form" id="topicForm" data-tpf-form data-preview-url="/topics/preview" data-ai-configured="{{ 'true' if ai_configured else 'false' }}">
+      <input type="hidden" name="topic_id" value="{{ topic.id if topic else '' }}">
+
       <div class="form-group">
         <label for="name">主题名称 <span class="required">*</span></label>
         <input id="name" name="name" type="text" maxlength="120" required value="{{ form_data.name }}" placeholder="例如：平台运营与数字经济">
@@ -21,13 +28,14 @@
       <div class="form-group">
         <label for="description">主题描述 <span class="hint">—— 喂给 AI 的“研究兴趣说明”，决定相关度判断</span></label>
         <textarea id="description" name="description" rows="5" placeholder="建议说明：感兴趣的核心现象/决策问题、常用的方法或建模视角、希望排除的范围。例如：关注平台/双边市场中的定价、准入、竞争与治理；尤其欢迎博弈论、机制设计、优化与实证结合的研究；不关注纯算法工程实现。">{{ form_data.description }}</textarea>
+        <p class="helper">描述只影响 AI 相关度判断，不参与关键词初筛。改动名称或描述会使已评估的旧评分失效，需要之后显式“保存并评估”才会重新评分。</p>
       </div>
 
       <div class="form-row">
         <div class="form-group">
           <label for="include_keywords">包含关键词 <span class="required">*</span></label>
           <textarea id="include_keywords" name="include_keywords" rows="4" required placeholder="每行一个关键词或短语，也可用逗号分隔&#10;platform&#10;two-sided market&#10;marketplace">{{ form_data.include_keywords }}</textarea>
-          <p class="helper">任一关键词出现在标题/摘要中即命中（不区分大小写）。这是初筛召回条件，可以稍宽；不花钱。</p>
+          <p class="helper">任一关键词出现在标题/摘要中即命中（不区分大小写）。这是初筛召回条件，可以稍宽；规则初筛不花钱，保存规则也不会调用 AI。</p>
         </div>
         <div class="form-group">
           <label for="exclude_keywords">排除关键词 <span class="hint">（可选）</span></label>
@@ -55,14 +63,61 @@
 
       <label class="checkbox-field active-toggle">
         <input type="checkbox" name="is_active" value="true" {% if form_data.is_active %}checked{% endif %}>
-        <span>启用该主题（启用后会参与规则初筛、AI 评估与周报）</span>
+        <span>启用该主题（启用后参与规则初筛、候选展示与周报；是否调用 AI 由下方“保存并评估”或主题页“评估待评论文”显式决定）</span>
       </label>
 
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary">保存主题</button>
-        <a class="btn btn-ghost" href="{% if is_edit %}/topics/{{ topic.id }}{% else %}/topics{% endif %}">取消</a>
+      <section class="tpf-preview{% if preview %} is-ready{% endif %}" data-tpf-preview aria-labelledby="tpf-preview-title" aria-busy="false">
+        <div class="tpf-preview-head">
+          <div>
+            <p class="tpf-preview-kicker">IMPACT PREVIEW</p>
+            <h2 class="tpf-preview-title" id="tpf-preview-title">保存前先看影响</h2>
+          </div>
+          <span class="tpf-preview-badge">只读估算 · 不调用 AI</span>
+        </div>
+        <p class="tpf-preview-sub">保存规则只会重建关键词命中（必要时让旧缓存失效）；只有点击“保存并评估”才会把待评论文加入 AI 队列并计费。以下数字随输入更新。</p>
+        <dl class="tpf-metrics">
+          <div class="tpf-metric">
+            <dt class="tpf-metric-label">规则命中</dt>
+            <dd class="tpf-metric-value"><span data-tpf-matched>{{ preview.matched if preview else '—' }}</span><small>篇</small></dd>
+          </div>
+          <div class="tpf-metric tpf-metric--accent">
+            <dt class="tpf-metric-label">预计待评估</dt>
+            <dd class="tpf-metric-value"><span data-tpf-pending>{{ preview.newly_pending if preview else '—' }}</span><small>篇</small></dd>
+          </div>
+          <div class="tpf-metric">
+            <dt class="tpf-metric-label">费用上限</dt>
+            <dd class="tpf-metric-value"><span data-tpf-cost>{% if preview %}¥{{ '%.4f'|format(preview.estimated_cost_cny) }}{% else %}—{% endif %}</span></dd>
+          </div>
+          <div class="tpf-metric">
+            <dt class="tpf-metric-label">预算余额</dt>
+            <dd class="tpf-metric-value"><span data-tpf-remaining>¥{{ '%.2f'|format(preview.remaining_budget_cny if preview else budget_remaining_cny) }}</span></dd>
+          </div>
+        </dl>
+        <p class="tpf-note" data-tpf-note>{% if preview %}{{ preview.estimate_note }}{% else %}填写主题名称和至少一个包含关键词后，会自动估算命中数量、待评估数量与费用上限（不会调用 AI）。{% endif %}</p>
+        <ul class="tpf-warnings" data-tpf-warnings{% if not (preview and preview.warnings) %} hidden{% endif %}>{% if preview %}{% for warning in preview.warnings %}<li>{{ warning }}</li>{% endfor %}{% endif %}</ul>
+        <p class="tpf-status" data-tpf-status role="status" aria-live="polite"></p>
+        <noscript>
+          <p class="tpf-noscript">未启用 JavaScript：填好表单后点击下方“预览影响”，页面刷新后会显示最新估算；随后可选择“仅保存规则”或“保存并评估”。</p>
+        </noscript>
+      </section>
+
+      <div class="form-actions tpf-actions">
+        <button type="submit" class="btn btn-primary tpf-save-rule" data-tpf-save-rule>仅保存规则</button>
+        <span class="tpf-eval-pack" data-tpf-eval-pack{% if not eval_ready %} hidden{% endif %}>
+          <button type="submit" class="btn tpf-btn-eval" name="evaluate" value="1" data-tpf-save-eval{% if not eval_ready %} disabled{% endif %}>保存并评估{% if eval_ready %}（约 ¥{{ '%.4f'|format(preview.estimated_cost_cny) }}）{% endif %}</button>
+          <span class="tpf-eval-caption">将调用付费 AI，按预览费用估算</span>
+        </span>
+        <button type="submit" class="btn btn-ghost tpf-preview-btn" formaction="/topics/preview" formmethod="post" formnovalidate data-tpf-preview-btn>预览影响</button>
+        <a class="btn btn-ghost tpf-cancel" href="{% if is_edit %}/topics/{{ topic.id }}{% else %}/topics{% endif %}">取消</a>
       </div>
+      <p class="tpf-action-hint" data-tpf-eval-hint>
+        {% if not ai_configured %}尚未配置模型 API Key：只能“仅保存规则”，不会产生 AI 费用；配置 Key 后才可选择“保存并评估”。
+        {% elif eval_ready %}“保存并评估”将调用付费 AI，按预览费用估算（预计待评估 {{ preview.newly_pending }} 篇，上限约 ¥{{ '%.4f'|format(preview.estimated_cost_cny) }}）；实际按 token 计费。仅点击“仅保存规则”不会调用 AI。
+        {% elif preview %}按当前规则保存后没有需要新评估的论文，无需调用 AI；只需点击“仅保存规则”。
+        {% else %}“仅保存规则”不会调用 AI；填好必填项并预览后，若有待评估论文可选择“保存并评估”。{% endif %}
+      </p>
     </form>
   </section>
 </div>
 {% endblock %}
+{% block scripts %}<script src="/static/topic_form.js" defer></script>{% endblock %}

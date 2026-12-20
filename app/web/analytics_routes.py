@@ -77,6 +77,7 @@ def _filtered_for_export(
     q: str,
     topic: str,
     unread: bool,
+    read_only: bool,
     saved: bool,
     recommended: bool,
     include_non_research: bool,
@@ -98,6 +99,7 @@ def _filtered_for_export(
             page_size=5000,
             q=q.strip() or None,
             unread_only=unread,
+            read_only=read_only,
             saved_only=saved,
             topic_id=topic_id,
             recommended_only=recommended,
@@ -124,6 +126,7 @@ def export_csv(
     q: str = "",
     topic: str = "",
     unread: bool = False,
+    read_only: bool = False,
     saved: bool = False,
     recommended: bool = False,
     include_non_research: bool = False,
@@ -131,7 +134,7 @@ def export_csv(
     rt = _rt(request)
     items = _filtered_for_export(
         rt, journal=journal, days=days, q=q, topic=topic,
-        unread=unread, saved=saved, recommended=recommended,
+        unread=unread, read_only=read_only, saved=saved, recommended=recommended,
         include_non_research=include_non_research,
     )
     buffer = io.StringIO()
@@ -185,6 +188,7 @@ def export_bibtex(
     q: str = "",
     topic: str = "",
     unread: bool = False,
+    read_only: bool = False,
     saved: bool = False,
     recommended: bool = False,
     include_non_research: bool = False,
@@ -192,7 +196,7 @@ def export_bibtex(
     rt = _rt(request)
     items = _filtered_for_export(
         rt, journal=journal, days=days, q=q, topic=topic,
-        unread=unread, saved=saved, recommended=recommended,
+        unread=unread, read_only=read_only, saved=saved, recommended=recommended,
         include_non_research=include_non_research,
     )
     chunks: list[str] = []
